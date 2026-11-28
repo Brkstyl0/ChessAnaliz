@@ -35,9 +35,20 @@ export function App() {
   return (
     <div className="app">
       <header className="topbar">
-        <a className="logo" href="#/">
-          <span className="logo-mark">♞</span> ChessAnaliz
-        </a>
+        <div className="topbar-left">
+          <a className="logo" href="#/">
+            <span className="logo-mark">♞</span> ChessAnaliz
+          </a>
+          {parts[0] === 'g' && parts[1] && (
+            <a
+              className="back-link"
+              href={`#/u/${encodeURIComponent(parts[1])}${parts[2] && parts[3] ? `/${parts[2]}/${parts[3]}` : ''}`}
+              aria-label={`${parts[1]} maç geçmişine dön`}
+            >
+              ‹ {parts[1]}
+            </a>
+          )}
+        </div>
         <div className="topbar-right">
           {parts.length > 0 && <HeaderSearch />}
           <SoundToggle />

@@ -6,7 +6,7 @@ export function EvalBar({ win, score, orientation }: { win: number; score?: Scor
   const whiteBottom = orientation === 'white';
   const label = formatScore(score);
   return (
-    <div className={`evalbar ${whiteBottom ? '' : 'flip'}`} title={label}>
+    <div className={`evalbar ${whiteBottom ? '' : 'flip'}`} title={label} aria-label={label ? `Değerlendirme: ${label}` : 'Değerlendirme çubuğu'}>
       <div className="evalbar-white" style={{ height: `${win}%` }} />
       {label && <span className={`evalbar-label ${win >= 50 === whiteBottom ? 'bottom' : 'top'}`}>{label.replace('+', '')}</span>}
     </div>
@@ -32,7 +32,7 @@ export function EvalGraph({
     return () => ro.disconnect();
   }, []);
 
-  const h = 52;
+  const h = 44;
   const n = wins.length;
   const x = (i: number) => (n <= 1 ? 0 : (i * w) / (n - 1));
   const y = (p: number) => h - (p / 100) * h;
@@ -49,6 +49,21 @@ export function EvalGraph({
     <div
       className="graph"
       ref={ref}
+      role="slider"
+      tabIndex={0}
+      aria-label="Maç performans grafiği"
+      aria-valuemin={0}
+      aria-valuemax={Math.max(0, n - 1)}
+      aria-valuenow={cur}
+      onKeyDown={(e) => {
+        if (e.key === 'ArrowLeft') onSelect(Math.max(0, cur - 1));
+        else if (e.key === 'ArrowRight') onSelect(Math.min(n - 1, cur + 1));
+        else if (e.key === 'Home') onSelect(0);
+        else if (e.key === 'End') onSelect(n - 1);
+        else return;
+        e.preventDefault();
+        e.stopPropagation();
+      }}
       onClick={(e) => {
         const r = ref.current!.getBoundingClientRect();
         onSelect(Math.max(0, Math.min(n - 1, Math.round(((e.clientX - r.left) / r.width) * (n - 1)))));

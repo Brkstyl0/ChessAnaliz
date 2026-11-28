@@ -52,7 +52,7 @@ export function AnalysisPage({ user, year, month, id }: { user: string; year: nu
     };
   }, [user, year, month, id]);
 
-  if (error) return <div className="error pad">{error}</div>;
+  if (error) return <div className="error pad" role="alert">{error}</div>;
   if (!game) return <div className="muted pad">Oyun yükleniyor…</div>;
   return <AnalysisView game={game} user={user} />;
 }
@@ -84,9 +84,23 @@ const arrow = (uci: string, brush: string, label?: string): DrawShape => ({
   ...(label ? { label: { text: label } } : {}),
 });
 
+function useIsMobile() {
+  const [mobile, setMobile] = useState(() =>
+    typeof window !== 'undefined' ? window.matchMedia('(max-width: 900px)').matches : false,
+  );
+  useEffect(() => {
+    const mq = window.matchMedia('(max-width: 900px)');
+    const onChange = () => setMobile(mq.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
+  return mobile;
+}
+
 function AnalysisView({ game, user }: { game: LoadedGame; user: string }) {
   const N = game.plies.length;
   const settings = useSettings();
+  const isMobile = useIsMobile();
   const [cur, setCur] = useState(0);
   const [tab, setTab] = useState<'moves' | 'stats'>('moves');
   const [analyses, setAnalyses] = useState<(PosAnalysis | undefined)[]>(() => Array(N + 1).fill(undefined));
@@ -266,7 +280,9 @@ function AnalysisView({ game, user }: { game: LoadedGame; user: string }) {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.target as HTMLElement)?.tagName === 'INPUT') return;
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const el = e.target as HTMLElement | null;
+      if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable)) return;
       if (e.key === 'ArrowLeft' && e.shiftKey) jumpBad(-1);
       else if (e.key === 'ArrowRight' && e.shiftKey) jumpBad(1);
       else if (e.key === 'ArrowLeft') back();
@@ -274,7 +290,7 @@ function AnalysisView({ game, user }: { game: LoadedGame; user: string }) {
       else if (e.key === 'Home') go(0);
       else if (e.key === 'End') go(N);
       else if (e.key === 'Escape') setPreview(null);
-      else if (e.key === 'f') setOrientation((o) => opposite(o));
+      else if (e.key === 'f' || e.key === 'F') setOrientation((o) => opposite(o));
       else if (e.key === ' ' && preview) setPreview({ ...preview, playing: !preview.playing });
       else return;
       e.preventDefault();
@@ -376,9 +392,43 @@ function AnalysisView({ game, user }: { game: LoadedGame; user: string }) {
     );
   };
 
+  const controlsEl = (
+    <div className={`controls ${isMobile ? 'mobile-controls' : ''}`}>
+      <button className="icon-btn" onClick={() => go(0)} aria-label="Başlangıca git" title="Başa (Home)">
+        ⏮
+      </button>
+      <button className="icon-btn nav-main" onClick={back} aria-label="Önceki hamle" title="Geri (←)">
+        ◀
+      </button>
+      <button className="icon-btn nav-main" onClick={forward} aria-label="Sonraki hamle" title="İleri (→)">
+        ▶
+      </button>
+      <button className="icon-btn" onClick={() => go(N)} aria-label="Sona git" title="Sona (End)">
+        ⏭
+      </button>
+      <span className="ctrl-sep" />
+      <button className="icon-btn" onClick={() => jumpBad(-1)} aria-label="Önceki hataya git" title="Önceki hata (Shift+←)">
+        ‹?
+      </button>
+      <button className="icon-btn" onClick={() => jumpBad(1)} aria-label="Sonraki hataya git" title="Sonraki hata (Shift+→)">
+        ?›
+      </button>
+      {!isMobile && <span className="spacer" />}
+      <button className="icon-btn" onClick={() => setOrientation((o) => opposite(o))} aria-label="Tahtayı çevir" title="Tahtayı çevir (F)">
+        ⇅
+      </button>
+      {game.url && (
+        <a className="icon-btn" href={game.url} target="_blank" rel="noreferrer" aria-label="Chess.com'da aç" title="Chess.com'da aç">
+          ↗
+        </a>
+      )}
+    </div>
+  );
+
   return (
     <div className="analysis">
       <div className="board-col">
+        <div className="player-row">{player(top)}</div>
         <div className="board-row">
           <EvalBar win={winPct(barScore)} score={barScore} orientation={orientation} />
           <div className="board-wrap">
@@ -394,14 +444,14 @@ function AnalysisView({ game, user }: { game: LoadedGame; user: string }) {
             />
           </div>
         </div>
+        <div className="player-row">{player(orientation)}</div>
+        {isMobile && controlsEl}
         <div className="graph-row">
           <EvalGraph wins={wins} marks={marks} cur={cur} onSelect={go} />
         </div>
       </div>
 
       <aside className="panel">
-        {player(top)}
-
         <div className="panel-tabs">
           <div className="segmented">
             <button className={tab === 'moves' ? 'on' : ''} onClick={() => setTab('moves')}>
@@ -414,7 +464,14 @@ function AnalysisView({ game, user }: { game: LoadedGame; user: string }) {
         </div>
 
         {reviewing && (
-          <div className="progress">
+          <div
+            className="progress"
+            role="progressbar"
+            aria-label="Oyun analiz ilerlemesi"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={Math.round((done / (N + 1)) * 100)}
+          >
             <div className="progress-bar" style={{ width: `${(done / (N + 1)) * 100}%` }} />
             <span>Analiz ediliyor… {Math.round((done / (N + 1)) * 100)}%</span>
           </div>
@@ -436,7 +493,7 @@ function AnalysisView({ game, user }: { game: LoadedGame; user: string }) {
               <div className="explore-bar">
                 <span className="muted small">Keşif</span>
                 <ChainView steps={explore!.steps} tone="neutral" activeIdx={explore!.steps.length} onPick={() => undefined} />
-                <button className="link" onClick={() => setExplore(null)}>
+                <button className="link" onClick={() => setExplore(null)} aria-label="Keşif modundan çık" title="Keşif modundan çık">
                   ✕
                 </button>
               </div>
@@ -447,7 +504,7 @@ function AnalysisView({ game, user }: { game: LoadedGame; user: string }) {
                 <div className="card-head">
                   <strong>{preview.title}</strong>
                   <span className="spacer" />
-                  <button className="icon-btn" onClick={() => setPreview({ ...preview, idx: 0, playing: true })} title="Baştan oynat">
+                  <button className="icon-btn" onClick={() => setPreview({ ...preview, idx: 0, playing: true })} aria-label="Baştan oynat" title="Baştan oynat">
                     ↺
                   </button>
                   <button
@@ -455,11 +512,12 @@ function AnalysisView({ game, user }: { game: LoadedGame; user: string }) {
                     onClick={() =>
                       setPreview({ ...preview, playing: !preview.playing, idx: preview.idx >= preview.steps.length ? 0 : preview.idx })
                     }
+                    aria-label={preview.playing ? 'Duraklat' : 'Oynat'}
                     title="Oynat / Duraklat (Boşluk)"
                   >
                     {preview.playing ? '❚❚' : '▶'}
                   </button>
-                  <button className="icon-btn" onClick={() => setPreview(null)} title="Kapat (Esc)">
+                  <button className="icon-btn" onClick={() => setPreview(null)} aria-label="Önizlemeyi kapat" title="Kapat (Esc)">
                     ✕
                   </button>
                 </div>
@@ -493,38 +551,7 @@ function AnalysisView({ game, user }: { game: LoadedGame; user: string }) {
           </>
         )}
 
-        <div className="controls">
-          <button className="icon-btn" onClick={() => go(0)} title="Başa (Home)">
-            ⏮
-          </button>
-          <button className="icon-btn" onClick={back} title="Geri (←)">
-            ◀
-          </button>
-          <button className="icon-btn" onClick={forward} title="İleri (→)">
-            ▶
-          </button>
-          <button className="icon-btn" onClick={() => go(N)} title="Sona (End)">
-            ⏭
-          </button>
-          <span className="ctrl-sep" />
-          <button className="icon-btn" onClick={() => jumpBad(-1)} title="Önceki hata (Shift+←)">
-            ‹?
-          </button>
-          <button className="icon-btn" onClick={() => jumpBad(1)} title="Sonraki hata (Shift+→)">
-            ?›
-          </button>
-          <span className="spacer" />
-          <button className="icon-btn" onClick={() => setOrientation((o) => opposite(o))} title="Tahtayı çevir (F)">
-            ⇅
-          </button>
-          {game.url && (
-            <a className="icon-btn" href={game.url} target="_blank" rel="noreferrer" title="Chess.com'da aç">
-              ↗
-            </a>
-          )}
-        </div>
-
-        {player(orientation)}
+        {!isMobile && controlsEl}
       </aside>
     </div>
   );

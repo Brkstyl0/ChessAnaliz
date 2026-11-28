@@ -123,6 +123,7 @@ export function GameListPage({ user, year, month }: { user: string; year?: numbe
   const [ccStats, setCcStats] = useState<CCStats | null>(null);
   const [error, setError] = useState<string>();
   const [filter, setFilter] = useState<string>('all');
+  const [search, setSearch] = useState('');
   const [openingFilter, setOpeningFilter] = useState<string | null>(null);
   const [squareFilter, setSquareFilter] = useState<string | null>(null);
   const [viewTab, setViewTab] = useState<'matches' | 'heatmap'>('matches');
@@ -136,6 +137,7 @@ export function GameListPage({ user, year, month }: { user: string; year?: numbe
     setCcStats(null);
     setError(undefined);
     setFilter('all');
+    setSearch('');
     setOpeningFilter(null);
     setSquareFilter(null);
     setViewTab('matches');
@@ -261,9 +263,16 @@ export function GameListPage({ user, year, month }: { user: string; year?: numbe
 
   const shown = useMemo(() => {
     if (!games) return [];
+    const q = search.trim().toLowerCase();
     return games.filter((g) => {
       if (filter !== 'all' && g.time_class !== filter) return false;
-      if (openingFilter && parseOpening(g).name !== openingFilter) return false;
+      const opName = parseOpening(g).name;
+      if (openingFilter && opName !== openingFilter) return false;
+      if (q) {
+        const meWhite = g.white.username.toLowerCase() === user.toLowerCase();
+        const opp = (meWhite ? g.black.username : g.white.username).toLowerCase();
+        if (!opp.includes(q) && !opName.toLowerCase().includes(q)) return false;
+      }
       if (squareFilter) {
         const meWhite = g.white.username.toLowerCase() === user.toLowerCase();
         const persp: 'white' | 'black' =
@@ -276,7 +285,7 @@ export function GameListPage({ user, year, month }: { user: string; year?: numbe
       }
       return true;
     });
-  }, [games, filter, openingFilter, squareFilter, heatmapColor, user]);
+  }, [games, filter, search, openingFilter, squareFilter, heatmapColor, user]);
 
   const classes = [...new Set(games?.map((g) => g.time_class) ?? [])];
   const goMonth = (m: MonthRef) => navigate(`/u/${encodeURIComponent(user)}/${m.year}/${m.month}`);
@@ -319,20 +328,32 @@ export function GameListPage({ user, year, month }: { user: string; year?: numbe
 
         {selected && months && (
           <div className="month-nav">
-            <button className="icon-btn" disabled={selIdx >= months.length - 1} onClick={() => goMonth(months[selIdx + 1])}>
+            <button
+              className="icon-btn"
+              disabled={selIdx >= months.length - 1}
+              onClick={() => goMonth(months[selIdx + 1])}
+              aria-label="Önceki ay"
+              title="Önceki ay"
+            >
               ‹
             </button>
             <span>
               {MONTHS_TR[selected.month - 1]} {selected.year}
             </span>
-            <button className="icon-btn" disabled={selIdx <= 0} onClick={() => goMonth(months[selIdx - 1])}>
+            <button
+              className="icon-btn"
+              disabled={selIdx <= 0}
+              onClick={() => goMonth(months[selIdx - 1])}
+              aria-label="Sonraki ay"
+              title="Sonraki ay"
+            >
               ›
             </button>
           </div>
         )}
       </section>
 
-      {error && <div className="error">{error}</div>}
+      {error && <div className="error" role="alert">{error}</div>}
       {!error && (!months || !games) && <div className="muted pad">Yükleniyor…</div>}
 
       {games && winRateCards.overall && (
@@ -434,6 +455,7 @@ export function GameListPage({ user, year, month }: { user: string; year?: numbe
                   <button
                     className={`icon-btn ${boardFlipped ? 'on' : ''}`}
                     onClick={() => setBoardFlipped((f) => !f)}
+                    aria-label="Tahtayı çevir"
                     title="Tahtayı çevir"
                   >
                     ⇅
@@ -548,15 +570,35 @@ export function GameListPage({ user, year, month }: { user: string; year?: numbe
           {/* Maç Geçmişi */}
           {viewTab === 'matches' && (
             <section className="profile-section">
-              {classes.length > 1 && (
-                <div className="chips">
-                  {['all', ...classes].map((c) => (
-                    <button key={c} className={`chip ${filter === c ? 'on' : ''}`} onClick={() => setFilter(c)}>
-                      {c === 'all' ? 'Tümü' : (CLASS_TR[c] ?? c)}
+              <div className="match-toolbar">
+                {classes.length > 1 && (
+                  <div className="chips">
+                    {['all', ...classes].map((c) => (
+                      <button key={c} className={`chip ${filter === c ? 'on' : ''}`} onClick={() => setFilter(c)}>
+                        {c === 'all' ? 'Tümü' : (CLASS_TR[c] ?? c)}
+                      </button>
+                    ))}
+                  </div>
+                )}
+                <div className="match-search">
+                  <input
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                    placeholder="Rakip veya açılış ara…"
+                    aria-label="Rakip veya açılış ara"
+                  />
+                  {search && (
+                    <button
+                      type="button"
+                      className="match-search-clear"
+                      onClick={() => setSearch('')}
+                      aria-label="Aramayı temizle"
+                    >
+                      ✕
                     </button>
-                  ))}
+                  )}
                 </div>
-              )}
+              </div>
 
             <ul className="game-list">
               {shown.length === 0 && <li className="muted pad">Bu filtreye uygun oyun bulunamadı.</li>}
