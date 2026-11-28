@@ -2,7 +2,9 @@
 
 Chess.com oyunlarını doğrudan tarayıcıda **Stockfish 19 (WASM)** ile analiz eden, sade ve tahta odaklı satranç analiz uygulaması. Sunucu kurulumu veya API anahtarı gerektirmez.
 
-> **Canlı Kullanım:** Repo'da GitHub Pages etkinleştirildiğinde (`Settings → Pages → Source: GitHub Actions`) uygulama doğrudan `https://<kullanici-adin>.github.io/ChessAnaliz/` adresinden açılır.
+[![Canlı Demo](https://img.shields.io/badge/Canl%C4%B1%20Demo-GitHub%20Pages-3f6f58?style=for-the-badge)](https://brkstyl0.github.io/ChessAnaliz/)
+
+👉 **Doğrudan tarayıcıda aç:** https://brkstyl0.github.io/ChessAnaliz/
 
 ---
 
