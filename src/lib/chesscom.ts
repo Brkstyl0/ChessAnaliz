@@ -1,0 +1,136 @@
+// Chess.com Published-Data API istemcisi.
+// - İstekler sırayla atılır (chess.com sıralı erişimde limit uygulamıyor).
+// - Geçmiş aylar değişmediği için kalıcı cache'lenir; içinde bulunulan ay kısa süreli.
+import { idbGet, idbSet } from './idb';
+
+export interface CCPlayer {
+  username: string;
+  rating?: number;
+  result: string;
+}
+
+export interface CCGame {
+  url: string;
+  pgn?: string;
+  time_control: string;
+  time_class: string;
+  rules: string;
+  end_time: number;
+  rated: boolean;
+  accuracies?: { white: number; black: number };
+  initial_setup?: string;
+  fen: string;
+  white: CCPlayer;
+  black: CCPlayer;
+}
+
+export interface MonthRef {
+  year: number;
+  month: number;
+}
+
+const BASE = 'https://api.chess.com/pub';
+const SHORT_TTL = 2 * 60 * 1000;
+
+let chain: Promise<unknown> = Promise.resolve();
+function serial<T>(fn: () => Promise<T>): Promise<T> {
+  const p = chain.then(fn, fn);
+  chain = p.catch(() => undefined);
+  return p;
+}
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+async function getJson<T>(url: string): Promise<T> {
+  return serial(async () => {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      let res: Response;
+      try {
+        res = await fetch(url, { headers: { Accept: 'application/json' } });
+      } catch {
+        throw new Error('Chess.com’a ulaşılamadı. İnternet bağlantını kontrol et.');
+      }
+      if (res.status === 429) {
+        await sleep(1500 * (attempt + 1));
+        continue;
+      }
+      if (res.status === 404) throw new Error('Kullanıcı bulunamadı.');
+      if (!res.ok) throw new Error(`Chess.com hatası (${res.status}).`);
+      return (await res.json()) as T;
+    }
+    throw new Error('Chess.com çok fazla istek nedeniyle yanıt vermiyor, biraz sonra tekrar dene.');
+  });
+}
+
+interface Cached<T> {
+  at: number;
+  data: T;
+}
+
+async function cached<T>(key: string, ttl: number | null, load: () => Promise<T>): Promise<T> {
+  const hit = await idbGet<Cached<T>>(key);
+  if (hit && (ttl === null || Date.now() - hit.at < ttl)) return hit.data;
+  const data = await load();
+  await idbSet(key, { at: Date.now(), data });
+  return data;
+}
+
+const norm = (u: string) => u.trim().toLowerCase();
+
+export async function getArchives(username: string): Promise<MonthRef[]> {
+  const u = norm(username);
+  const data = await cached(`cc:archives:${u}`, SHORT_TTL, () =>
+    getJson<{ archives: string[] }>(`${BASE}/player/${encodeURIComponent(u)}/games/archives`),
+  );
+  return data.archives
+    .map((url) => {
+      const m = url.match(/\/(\d{4})\/(\d{2})$/);
+      return m ? { year: +m[1], month: +m[2] } : null;
+    })
+    .filter((x): x is MonthRef => x !== null)
+    .reverse(); // en yeni ay başta
+}
+
+function isPastMonth(year: number, month: number) {
+  const now = new Date();
+  const cy = now.getUTCFullYear();
+  const cm = now.getUTCMonth() + 1;
+  return year < cy || (year === cy && month < cm);
+}
+
+export async function getMonthGames(username: string, year: number, month: number): Promise<CCGame[]> {
+  const u = norm(username);
+  const mm = String(month).padStart(2, '0');
+  const ttl = isPastMonth(year, month) ? null : SHORT_TTL;
+  const data = await cached(`cc:games:${u}:${year}-${mm}`, ttl, () =>
+    getJson<{ games: CCGame[] }>(`${BASE}/player/${encodeURIComponent(u)}/games/${year}/${mm}`),
+  );
+  return [...data.games].sort((a, b) => b.end_time - a.end_time);
+}
+
+export const gameId = (g: CCGame) => g.url.split('/').pop() ?? g.url;
+
+const DRAWS = new Set(['agreed', 'repetition', 'stalemate', 'insufficient', '50move', 'timevsinsufficient']);
+export type Outcome = 'win' | 'loss' | 'draw';
+export function outcomeFor(g: CCGame, username: string): Outcome {
+  const me = g.white.username.toLowerCase() === norm(username) ? g.white : g.black;
+  if (me.result === 'win') return 'win';
+  if (DRAWS.has(me.result)) return 'draw';
+  return 'loss';
+}
+
+export const isSupported = (g: CCGame) => !!g.pgn && (g.rules === 'chess' || g.rules === 'chess960');
+
+// Son aranan kullanıcı adları
+const RECENT_KEY = 'recentUsers';
+export function getRecentUsers(): string[] {
+  try {
+    return JSON.parse(localStorage.getItem(RECENT_KEY) ?? '[]');
+  } catch {
+    return [];
+  }
+}
+export function addRecentUser(u: string) {
+  const list = [norm(u), ...getRecentUsers().filter((x) => x !== norm(u))].slice(0, 6);
+  localStorage.setItem(RECENT_KEY, JSON.stringify(list));
+}

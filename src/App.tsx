@@ -1,0 +1,96 @@
+import { useEffect, useState } from 'react';
+import { HomePage } from './pages/Home';
+import { GameListPage } from './pages/GameList';
+import { AnalysisPage } from './pages/Analysis';
+import { SettingsButton } from './components/Settings';
+import { resolvedTheme, toggleSound, toggleTheme, useSettings } from './lib/settings';
+
+function useHash() {
+  const [hash, setHash] = useState(location.hash);
+  useEffect(() => {
+    const f = () => setHash(location.hash);
+    addEventListener('hashchange', f);
+    return () => removeEventListener('hashchange', f);
+  }, []);
+  return hash;
+}
+
+export const navigate = (path: string) => {
+  location.hash = path;
+};
+
+export function App() {
+  const hash = useHash();
+  const parts = hash.replace(/^#\/?/, '').split('/').filter(Boolean).map(decodeURIComponent);
+
+  let page: React.ReactNode;
+  if (parts[0] === 'u' && parts[1]) {
+    page = <GameListPage user={parts[1]} year={parts[2] ? +parts[2] : undefined} month={parts[3] ? +parts[3] : undefined} />;
+  } else if (parts[0] === 'g' && parts.length >= 5) {
+    page = <AnalysisPage key={parts[4]} user={parts[1]} year={+parts[2]} month={+parts[3]} id={parts[4]} />;
+  } else {
+    page = <HomePage />;
+  }
+
+  return (
+    <div className="app">
+      <header className="topbar">
+        <a className="logo" href="#/">
+          <span className="logo-mark">♞</span> ChessAnaliz
+        </a>
+        <div className="topbar-right">
+          {parts.length > 0 && <HeaderSearch />}
+          <SoundToggle />
+          <ThemeToggle />
+          <SettingsButton />
+        </div>
+      </header>
+      <main className="main">{page}</main>
+    </div>
+  );
+}
+
+function SoundToggle() {
+  const s = useSettings();
+  return (
+    <button
+      className="icon-btn"
+      onClick={toggleSound}
+      aria-label={s.sound ? 'Sesleri kapat' : 'Sesleri aç'}
+      title={s.sound ? 'Sesleri kapat' : 'Sesleri aç'}
+    >
+      {s.sound ? '🔊' : '🔇'}
+    </button>
+  );
+}
+
+function ThemeToggle() {
+  const s = useSettings();
+  const dark = resolvedTheme(s.theme) === 'dark';
+  return (
+    <button
+      className="icon-btn"
+      onClick={toggleTheme}
+      aria-label={dark ? 'Açık moda geç' : 'Karanlık moda geç'}
+      title={dark ? 'Açık moda geç' : 'Karanlık moda geç'}
+    >
+      {dark ? '☀' : '☾'}
+    </button>
+  );
+}
+
+function HeaderSearch() {
+  const [v, setV] = useState('');
+  return (
+    <form
+      className="header-search"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (v.trim()) navigate(`/u/${encodeURIComponent(v.trim().toLowerCase())}`);
+        setV('');
+      }}
+    >
+      <input value={v} onChange={(e) => setV(e.target.value)} placeholder="Kullanıcı ara…" aria-label="Kullanıcı ara" />
+    </form>
+  );
+}
