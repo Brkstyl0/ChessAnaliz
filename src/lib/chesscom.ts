@@ -29,6 +29,21 @@ export interface MonthRef {
   month: number;
 }
 
+export interface CCProfile {
+  username: string;
+  name?: string;
+  title?: string;
+  avatar?: string;
+  url?: string;
+}
+
+export interface CCStats {
+  chess_rapid?: { last?: { rating?: number } };
+  chess_blitz?: { last?: { rating?: number } };
+  chess_bullet?: { last?: { rating?: number } };
+  chess_daily?: { last?: { rating?: number } };
+}
+
 const BASE = 'https://api.chess.com/pub';
 const SHORT_TTL = 2 * 60 * 1000;
 
@@ -76,6 +91,28 @@ async function cached<T>(key: string, ttl: number | null, load: () => Promise<T>
 }
 
 const norm = (u: string) => u.trim().toLowerCase();
+
+export async function getPlayerProfile(username: string): Promise<CCProfile | null> {
+  const u = norm(username);
+  try {
+    return await cached(`cc:profile:${u}`, SHORT_TTL * 5, () =>
+      getJson<CCProfile>(`${BASE}/player/${encodeURIComponent(u)}`),
+    );
+  } catch {
+    return null;
+  }
+}
+
+export async function getPlayerStats(username: string): Promise<CCStats | null> {
+  const u = norm(username);
+  try {
+    return await cached(`cc:stats:${u}`, SHORT_TTL * 2, () =>
+      getJson<CCStats>(`${BASE}/player/${encodeURIComponent(u)}/stats`),
+    );
+  } catch {
+    return null;
+  }
+}
 
 export async function getArchives(username: string): Promise<MonthRef[]> {
   const u = norm(username);
