@@ -432,8 +432,6 @@ function AnalysisView({ game, user }: { game: LoadedGame; user: string }) {
           />
         ) : (
           <>
-            <MoveList plies={game.plies} evals={evals} cur={exploring ? explore!.base : cur} onSelect={go} />
-
             {exploring && (
               <div className="explore-bar">
                 <span className="muted small">Keşif</span>
@@ -475,7 +473,7 @@ function AnalysisView({ game, user }: { game: LoadedGame; user: string }) {
             ) : explanation ? (
               <ExplainCard explanation={explanation} cls={evals[cur - 1]!.cls} onChain={startChain} />
             ) : (
-              <div className="card muted small">
+              <div className="card explain-empty muted small">
                 {cur === 0 && !exploring
                   ? 'Başlangıç pozisyonu. ← → tuşlarıyla gezin, tahtada taş oynatarak kendi fikirlerini dene.'
                   : exploring
@@ -483,6 +481,8 @@ function AnalysisView({ game, user }: { game: LoadedGame; user: string }) {
                     : 'Bu hamle için analiz bekleniyor…'}
               </div>
             )}
+
+            <MoveList plies={game.plies} evals={evals} cur={exploring ? explore!.base : cur} onSelect={go} />
 
             <EngineLines
               fen={view.fen}
@@ -541,7 +541,7 @@ function ExplainCard({
 }) {
   const info = CLASS_INFO[cls];
   return (
-    <div className="card explain">
+    <div className="card explain" style={{ '--cls-color': info.color } as React.CSSProperties}>
       <div className="card-head">
         <span className="cls-dot" style={{ background: info.color }}>
           {info.symbol}
