@@ -7,11 +7,15 @@ export function MoveList({
   plies,
   evals,
   cur,
+  whiteName,
+  blackName,
   onSelect,
 }: {
   plies: Ply[];
   evals: (MoveEval | undefined)[];
   cur: number;
+  whiteName?: string;
+  blackName?: string;
   onSelect: (i: number) => void;
 }) {
   const box = useRef<HTMLDivElement>(null);
@@ -52,6 +56,19 @@ export function MoveList({
 
   return (
     <div className="movelist" ref={box}>
+      {(whiteName || blackName) && (
+        <div className="movelist-head">
+          <span />
+          <span className="ml-player" title={whiteName}>
+            <span className="side-dot w" />
+            <span className="ml-name">{whiteName}</span>
+          </span>
+          <span className="ml-player" title={blackName}>
+            <span className="side-dot b" />
+            <span className="ml-name">{blackName}</span>
+          </span>
+        </div>
+      )}
       {rows.map((r) => (
         <div className="mrow" key={r.n}>
           <span className="mnum">{r.n}.</span>

@@ -410,6 +410,15 @@ cg-board square.check { background: radial-gradient(ellipse at center, rgba(220,
   flex: 1; min-height: 110px; overflow-y: auto; background: var(--surface); border: 1px solid var(--line);
   border-radius: var(--radius); padding: 6px; font-size: 13.5px;
 }
+.movelist-head {
+  position: sticky; top: -6px; z-index: 1;
+  display: grid; grid-template-columns: 34px 1fr 1fr; align-items: center; gap: 2px;
+  background: var(--surface); border-bottom: 1px solid var(--line);
+  padding: 4px 0 6px; margin-bottom: 4px; font-size: 11.5px; color: var(--muted); font-weight: 600;
+}
+.ml-player { display: flex; align-items: center; gap: 5px; padding: 0 8px; min-width: 0; }
+.ml-player .side-dot { width: 8px; height: 8px; }
+.ml-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mrow { display: grid; grid-template-columns: 34px 1fr 1fr; align-items: center; gap: 2px; }
 .mnum { color: var(--muted); font-size: 12.5px; padding-left: 6px; }
 .mv {

@@ -530,17 +530,16 @@ function AnalysisView({ game, user }: { game: LoadedGame; user: string }) {
               </div>
             ) : explanation ? (
               <ExplainCard explanation={explanation} cls={evals[cur - 1]!.cls} onChain={startChain} />
-            ) : (
-              <div className="card explain-empty muted small">
-                {cur === 0 && !exploring
-                  ? 'Başlangıç pozisyonu. ← → tuşlarıyla gezin, tahtada taş oynatarak kendi fikirlerini dene.'
-                  : exploring
-                    ? 'Kendi varyantını deniyorsun; motor canlı analiz ediyor.'
-                    : 'Bu hamle için analiz bekleniyor…'}
-              </div>
-            )}
+            ) : null}
 
-            <MoveList plies={game.plies} evals={evals} cur={exploring ? explore!.base : cur} onSelect={go} />
+            <MoveList
+              plies={game.plies}
+              evals={evals}
+              cur={exploring ? explore!.base : cur}
+              whiteName={game.white.name}
+              blackName={game.black.name}
+              onSelect={go}
+            />
 
             <EngineLines
               fen={view.fen}
