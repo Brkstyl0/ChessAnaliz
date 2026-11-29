@@ -426,13 +426,15 @@ cg-board square.check { background: radial-gradient(ellipse at center, rgba(220,
   width: 14px; height: var(--board); background: #33342f; border-radius: 4px; position: relative; overflow: hidden;
   display: flex; flex-direction: column; justify-content: flex-end;
 }
-.evalbar.flip { flex-direction: column-reverse; justify-content: flex-start; }
+.evalbar.flip { justify-content: flex-start; }
 .evalbar-white { background: #eae9e2; transition: height 0.35s ease; }
 .evalbar-label {
   position: absolute; left: 0; right: 0; text-align: center; font-size: 8.5px; font-weight: 700; writing-mode: horizontal-tb;
 }
 .evalbar-label.bottom { bottom: 4px; color: #33342f; }
 .evalbar-label.top { top: 4px; color: #eae9e2; }
+.evalbar.flip .evalbar-label.bottom { color: #eae9e2; }
+.evalbar.flip .evalbar-label.top { color: #33342f; }
 
 /* Değerlendirme grafiği */
 .graph { width: var(--board); height: 44px; cursor: pointer; border-radius: 6px; overflow: hidden; display: block; }
