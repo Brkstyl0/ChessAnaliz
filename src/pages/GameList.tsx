@@ -25,7 +25,6 @@ const CLASS_TR: Record<string, string> = { bullet: 'Bullet', blitz: 'Blitz', rap
 const CLASS_ICON: Record<string, string> = { bullet: '🚀', blitz: '⚡', rapid: '⏱', daily: '☀' };
 const CLASS_ORDER = ['blitz', 'rapid', 'bullet', 'daily'];
 const OUTCOME_TR = { win: 'Kazandı', loss: 'Kaybetti', draw: 'Berabere' };
-const OUTCOME_SHORT = { win: 'G', loss: 'M', draw: 'B' };
 
 function tcLabel(tc: string) {
   if (tc.includes('/')) return `${Math.round(+tc.split('/')[1] / 86400)} gün`;
@@ -126,9 +125,18 @@ export function GameListPage({ user, year, month }: { user: string; year?: numbe
   const [search, setSearch] = useState('');
   const [openingFilter, setOpeningFilter] = useState<string | null>(null);
   const [squareFilter, setSquareFilter] = useState<string | null>(null);
-  const [viewTab, setViewTab] = useState<'matches' | 'heatmap'>('matches');
+  const [heatmapOpen, setHeatmapOpen] = useState(false);
   const [heatmapColor, setHeatmapColor] = useState<'all' | 'white' | 'black'>('all');
   const [boardFlipped, setBoardFlipped] = useState(false);
+
+  useEffect(() => {
+    if (!heatmapOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setHeatmapOpen(false);
+    };
+    addEventListener('keydown', onKey);
+    return () => removeEventListener('keydown', onKey);
+  }, [heatmapOpen]);
 
   useEffect(() => {
     let alive = true;
@@ -140,7 +148,7 @@ export function GameListPage({ user, year, month }: { user: string; year?: numbe
     setSearch('');
     setOpeningFilter(null);
     setSquareFilter(null);
-    setViewTab('matches');
+    setHeatmapOpen(false);
 
     getArchives(user)
       .then((m) => {
@@ -354,222 +362,90 @@ export function GameListPage({ user, year, month }: { user: string; year?: numbe
       </section>
 
       {error && <div className="error" role="alert">{error}</div>}
-      {!error && (!months || !games) && <div className="muted pad">Yükleniyor…</div>}
+      {!error && (!months || !games) && (
+        <div className="skeleton-stack" aria-label="Yükleniyor">
+          <div className="skeleton-row" />
+          <div className="skeleton-row" />
+          <div className="skeleton-row" />
+        </div>
+      )}
 
       {games && winRateCards.overall && (
-        <>
-          {/* Son 10 Maç Kazanma Oranı */}
-          <section className="profile-section">
-            <div className="section-head">
-              <h3>Son 10 Maç · Kazanma Oranı</h3>
-              <span className="muted small">
-                Genel: %{winRateCards.overall.winRate} ({winRateCards.overall.wins}G · {winRateCards.overall.draws}B ·{' '}
-                {winRateCards.overall.losses}M)
-              </span>
-            </div>
-            <div className="winrate-grid">
-              {winRateCards.byClass.map(({ cls, stats }) => {
-                const active = filter === cls;
-                const wPct = (stats.wins / stats.total) * 100;
-                const dPct = (stats.draws / stats.total) * 100;
-                const lPct = (stats.losses / stats.total) * 100;
-                return (
-                  <button
-                    key={cls}
-                    className={`winrate-card ${active ? 'on' : ''}`}
-                    onClick={() => setFilter(active ? 'all' : cls)}
-                    title={`${CLASS_TR[cls] ?? cls} maçlarını filtrele`}
-                  >
-                    <div className="winrate-top">
-                      <span className="winrate-cls">
-                        <span>{CLASS_ICON[cls] ?? '♟'}</span>
-                        {CLASS_TR[cls] ?? cls}
-                      </span>
-                      <span className="muted small">Son {stats.total} maç</span>
-                    </div>
-                    <div className="winrate-val">%{stats.winRate}</div>
-                    <div className="wdl-bar" aria-hidden="true">
-                      {wPct > 0 && <span className="wdl-w" style={{ width: `${wPct}%` }} />}
-                      {dPct > 0 && <span className="wdl-d" style={{ width: `${dPct}%` }} />}
-                      {lPct > 0 && <span className="wdl-l" style={{ width: `${lPct}%` }} />}
-                    </div>
-                    <div className="winrate-sub muted small">
-                      <span>{stats.wins}G</span>
-                      <span>{stats.draws}B</span>
-                      <span>{stats.losses}M</span>
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          </section>
-
-          {/* Sekme seçici: Maç Geçmişi / Açılış Isı Haritası */}
-          <div className="list-tabs">
-            <div className="segmented">
-              <button className={viewTab === 'matches' ? 'on' : ''} onClick={() => setViewTab('matches')}>
-                Maç Geçmişi ({shown.length})
-              </button>
-              <button className={viewTab === 'heatmap' ? 'on' : ''} onClick={() => setViewTab('heatmap')}>
-                Açılış Isı Haritası
-              </button>
-            </div>
-            {(openingFilter || squareFilter) && (
-              <div className="active-filters">
-                {openingFilter && (
-                  <button className="chip on" onClick={() => setOpeningFilter(null)}>
-                    Açılış: {openingFilter} ✕
-                  </button>
-                )}
-                {squareFilter && (
-                  <button className="chip on" onClick={() => setSquareFilter(null)}>
-                    Kare filtresi ✕
-                  </button>
-                )}
-              </div>
-            )}
-          </div>
-
-          {viewTab === 'heatmap' && openingHeatmap.items.length > 0 && (
-            <section className="profile-section heatmap-section">
+        <div className="profile-body">
+          <div className="profile-main-col">
+            {/* Son 10 Maç Kazanma Oranı */}
+            <section className="profile-section">
               <div className="section-head">
-                <div>
-                  <h3>Açılış Isı Haritası</h3>
-                  <span className="muted small">Son {openingHeatmap.sampleSize} maç · İlk 3 hamle</span>
-                </div>
-                <div className="heatmap-controls">
-                  <div className="segmented small-seg">
-                    {(['all', 'white', 'black'] as const).map((c) => (
-                      <button
-                        key={c}
-                        className={heatmapColor === c ? 'on' : ''}
-                        onClick={() => {
-                          setHeatmapColor(c);
-                          setSquareFilter(null);
-                        }}
-                      >
-                        {c === 'all' ? 'Tümü' : c === 'white' ? 'Beyaz' : 'Siyah'}
-                      </button>
-                    ))}
+                <h3>Son 10 Maç · Kazanma Oranı</h3>
+                <div className="form-summary">
+                  <div className="form-dots" aria-label="Son 10 maç sonuçları">
+                    {recentPool.slice(0, 10).map((g) => {
+                      const o = outcomeFor(g, user);
+                      return <span key={g.url} className={`form-dot ${o}`} title={OUTCOME_TR[o]} />;
+                    })}
                   </div>
-                  <button
-                    className={`icon-btn ${boardFlipped ? 'on' : ''}`}
-                    onClick={() => setBoardFlipped((f) => !f)}
-                    aria-label="Tahtayı çevir"
-                    title="Tahtayı çevir"
-                  >
-                    ⇅
-                  </button>
+                  <span className="muted small">
+                    Genel: %{winRateCards.overall.winRate} ({winRateCards.overall.wins}G · {winRateCards.overall.draws}B ·{' '}
+                    {winRateCards.overall.losses}M)
+                  </span>
                 </div>
               </div>
-
-              <div className="heatmap-layout">
-                {/* 8x8 Boş Tahta Açılış Isı Haritası */}
-                <div className="heatboard-card">
-                  <div className="heatboard" role="grid" aria-label="Açılış kare yoğunluğu tahtası">
-                    {Array.from({ length: 8 }, (_, vr) =>
-                      Array.from({ length: 8 }, (_, vc) => {
-                        const row = boardFlipped ? 7 - vr : vr;
-                        const col = boardFlipped ? 7 - vc : vc;
-                        const key = `${col},${row}`;
-                        const dark = (row + col) % 2 === 1;
-                        const data = openingHeatmap.cellMap.get(key);
-                        const count = data?.count ?? 0;
-                        const pct = openingHeatmap.validGames ? Math.round((count / openingHeatmap.validGames) * 100) : 0;
-                        const intensity = count ? Math.round(18 + (count / openingHeatmap.maxSq) * 72) : 0;
-                        const topMoves = data
-                          ? [...data.topSan.entries()]
-                              .sort((a, b) => b[1] - a[1])
-                              .slice(0, 2)
-                              .map(([m]) => m)
-                              .join(', ')
-                          : '';
-                        const coordLabel =
-                          heatmapColor === 'all'
-                            ? undefined
-                            : heatmapColor === 'white'
-                              ? `${FILES[col]}${RANKS[row]}`
-                              : `${FILES[7 - col]}${RANKS[7 - row]}`;
-                        const rankCoord =
-                          heatmapColor === 'all' ? undefined : heatmapColor === 'white' ? RANKS[row] : RANKS[7 - row];
-                        const fileCoord =
-                          heatmapColor === 'all' ? undefined : heatmapColor === 'white' ? FILES[col] : FILES[7 - col];
-                        const active = squareFilter === key;
-                        const tip = count
-                          ? `${coordLabel ? `${coordLabel} · ` : ''}${count} maç (%${pct})${topMoves ? ` · ${topMoves}` : ''}`
-                          : coordLabel;
-                        return (
-                          <button
-                            key={key}
-                            type="button"
-                            className={`hbsq ${dark ? 'dark' : 'light'} ${count > 0 ? 'hot' : ''} ${active ? 'on' : ''}`}
-                            style={count ? ({ '--sq-heat': `${intensity}%` } as React.CSSProperties) : undefined}
-                            disabled={count === 0}
-                            onClick={() => {
-                              setSquareFilter(active ? null : key);
-                              if (!active) setViewTab('matches');
-                            }}
-                            title={tip}
-                          >
-                            {vc === 0 && rankCoord && <span className="hb-rank">{rankCoord}</span>}
-                            {vr === 7 && fileCoord && <span className="hb-file">{fileCoord}</span>}
-                            {pct >= 6 && <span className="hb-pct">%{pct}</span>}
-                          </button>
-                        );
-                      }),
-                    )}
-                  </div>
-                  <div className="heatboard-foot muted small">
-                    <span>İlk 3 hamle yoğunluğu</span>
-                    <span className="heat-legend">
-                      Az <i className="hl-1" />
-                      <i className="hl-2" />
-                      <i className="hl-3" /> Çok
-                    </span>
-                  </div>
-                </div>
-
-                <div className="heatmap-grid">
-                  {openingHeatmap.items.map((op) => {
-                    const ratio = op.count / openingHeatmap.maxCount;
-                    const heatPct = Math.round(10 + ratio * 38);
-                    const winPct = Math.round((op.wins / op.count) * 100);
-                    const active = openingFilter === op.name;
-                    return (
-                      <button
-                        key={op.name}
-                        className={`heat-tile ${active ? 'on' : ''}`}
-                        style={{ '--heat': `${heatPct}%` } as React.CSSProperties}
-                        onClick={() => {
-                          setOpeningFilter(active ? null : op.name);
-                          if (!active) setViewTab('matches');
-                        }}
-                        title={`${op.name} — ${op.count} maç (%${winPct} kazanma)`}
-                      >
-                        <div className="heat-top">
-                          {op.eco && <span className="heat-eco">{op.eco}</span>}
-                          <span className="heat-count">{op.count} maç</span>
-                        </div>
-                        <div className="heat-name">{op.name}</div>
-                        <div className="heat-foot">
-                          <span className="muted small">%{winPct} kazanma</span>
-                          <div className="wdl-bar mini">
-                            <span className="wdl-w" style={{ width: `${(op.wins / op.count) * 100}%` }} />
-                            <span className="wdl-d" style={{ width: `${(op.draws / op.count) * 100}%` }} />
-                            <span className="wdl-l" style={{ width: `${(op.losses / op.count) * 100}%` }} />
-                          </div>
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
+              <div className="winrate-grid">
+                {winRateCards.byClass.map(({ cls, stats }) => {
+                  const active = filter === cls;
+                  const wPct = (stats.wins / stats.total) * 100;
+                  const dPct = (stats.draws / stats.total) * 100;
+                  const lPct = (stats.losses / stats.total) * 100;
+                  return (
+                    <button
+                      key={cls}
+                      className={`winrate-card ${active ? 'on' : ''}`}
+                      onClick={() => setFilter(active ? 'all' : cls)}
+                      title={`${CLASS_TR[cls] ?? cls} maçlarını filtrele`}
+                    >
+                      <div className="winrate-top">
+                        <span className="winrate-cls">
+                          <span>{CLASS_ICON[cls] ?? '♟'}</span>
+                          {CLASS_TR[cls] ?? cls}
+                        </span>
+                        <span className="muted small">Son {stats.total} maç</span>
+                      </div>
+                      <div className="winrate-val">%{stats.winRate}</div>
+                      <div className="wdl-bar" aria-hidden="true">
+                        {wPct > 0 && <span className="wdl-w" style={{ width: `${wPct}%` }} />}
+                        {dPct > 0 && <span className="wdl-d" style={{ width: `${dPct}%` }} />}
+                        {lPct > 0 && <span className="wdl-l" style={{ width: `${lPct}%` }} />}
+                      </div>
+                      <div className="winrate-sub muted small">
+                        <span>{stats.wins}G</span>
+                        <span>{stats.draws}B</span>
+                        <span>{stats.losses}M</span>
+                      </div>
+                    </button>
+                  );
+                })}
               </div>
             </section>
-          )}
 
-          {/* Maç Geçmişi */}
-          {viewTab === 'matches' && (
+            {/* Maç Geçmişi */}
             <section className="profile-section">
+              <div className="section-head">
+                <h3>Maç Geçmişi ({shown.length})</h3>
+                {(openingFilter || squareFilter) && (
+                  <div className="active-filters">
+                    {openingFilter && (
+                      <button className="chip on" onClick={() => setOpeningFilter(null)}>
+                        Açılış: {openingFilter} ✕
+                      </button>
+                    )}
+                    {squareFilter && (
+                      <button className="chip on" onClick={() => setSquareFilter(null)}>
+                        Kare filtresi ✕
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
               <div className="match-toolbar">
                 {classes.length > 1 && (
                   <div className="chips">
@@ -631,7 +507,6 @@ export function GameListPage({ user, year, month }: { user: string; year?: numbe
                       </span>
                       <span className="meta">{acc !== undefined ? `%${acc.toFixed(1)}` : ''}</span>
                       <span className={`result ${out}`}>
-                        <span className={`res-pill ${out}`}>{OUTCOME_SHORT[out]}</span>
                         {OUTCOME_TR[out]} <span className="muted">{me.rating}</span>
                       </span>
                       <span className="meta date">{new Date(g.end_time * 1000).toLocaleDateString('tr-TR')}</span>
@@ -641,8 +516,208 @@ export function GameListPage({ user, year, month }: { user: string; year?: numbe
               })}
             </ul>
             </section>
+          </div>
+
+          {/* Sağ Bilgi Kartı: Açılış Isı Haritası Önizlemesi */}
+          {openingHeatmap.items.length > 0 && (
+            <aside className="profile-aside">
+              <button
+                type="button"
+                className="heatmap-info-card"
+                onClick={() => setHeatmapOpen(true)}
+                aria-label="Açılış ısı haritasını detaylı aç"
+              >
+                <div className="hic-head">
+                  <div>
+                    <h3>Açılış Isı Haritası</h3>
+                    <span className="muted small">Son {openingHeatmap.sampleSize} maç</span>
+                  </div>
+                  <span className="hic-open">Detay ↗</span>
+                </div>
+
+                <div className="heatboard mini" aria-hidden="true">
+                  {Array.from({ length: 8 }, (_, row) =>
+                    Array.from({ length: 8 }, (_, col) => {
+                      const key = `${col},${row}`;
+                      const dark = (row + col) % 2 === 1;
+                      const count = openingHeatmap.cellMap.get(key)?.count ?? 0;
+                      const intensity = count ? Math.round(20 + (count / openingHeatmap.maxSq) * 72) : 0;
+                      return (
+                        <span
+                          key={key}
+                          className={`hbsq ${dark ? 'dark' : 'light'} ${count > 0 ? 'hot' : ''}`}
+                          style={count ? ({ '--sq-heat': `${intensity}%` } as React.CSSProperties) : undefined}
+                        />
+                      );
+                    }),
+                  )}
+                </div>
+
+                <div className="hic-list">
+                  {openingHeatmap.items.slice(0, 3).map((op) => (
+                    <div key={op.name} className="hic-row">
+                      <span className="hic-name">{op.name}</span>
+                      <span className="muted small">{op.count}</span>
+                    </div>
+                  ))}
+                </div>
+              </button>
+            </aside>
           )}
-        </>
+        </div>
+      )}
+
+      {/* Detaylı Açılış Isı Haritası Modalı */}
+      {heatmapOpen && openingHeatmap.items.length > 0 && (
+        <div className="modal-backdrop" onClick={() => setHeatmapOpen(false)}>
+          <div
+            className="heatmap-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Açılış Isı Haritası"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="section-head">
+              <div>
+                <h3>Açılış Isı Haritası</h3>
+                <span className="muted small">Son {openingHeatmap.sampleSize} maç · İlk 3 hamle</span>
+              </div>
+              <div className="heatmap-controls">
+                <div className="segmented small-seg">
+                  {(['all', 'white', 'black'] as const).map((c) => (
+                    <button
+                      key={c}
+                      className={heatmapColor === c ? 'on' : ''}
+                      onClick={() => {
+                        setHeatmapColor(c);
+                        setSquareFilter(null);
+                      }}
+                    >
+                      {c === 'all' ? 'Tümü' : c === 'white' ? 'Beyaz' : 'Siyah'}
+                    </button>
+                  ))}
+                </div>
+                <button
+                  className={`icon-btn ${boardFlipped ? 'on' : ''}`}
+                  onClick={() => setBoardFlipped((f) => !f)}
+                  aria-label="Tahtayı çevir"
+                  title="Tahtayı çevir"
+                >
+                  ⇅
+                </button>
+                <button
+                  className="icon-btn"
+                  onClick={() => setHeatmapOpen(false)}
+                  aria-label="Kapat"
+                  title="Kapat (Esc)"
+                >
+                  ✕
+                </button>
+              </div>
+            </div>
+
+            <div className="heatmap-layout">
+              <div className="heatboard-card">
+                <div className="heatboard" role="grid" aria-label="Açılış kare yoğunluğu tahtası">
+                  {Array.from({ length: 8 }, (_, vr) =>
+                    Array.from({ length: 8 }, (_, vc) => {
+                      const row = boardFlipped ? 7 - vr : vr;
+                      const col = boardFlipped ? 7 - vc : vc;
+                      const key = `${col},${row}`;
+                      const dark = (row + col) % 2 === 1;
+                      const data = openingHeatmap.cellMap.get(key);
+                      const count = data?.count ?? 0;
+                      const pct = openingHeatmap.validGames ? Math.round((count / openingHeatmap.validGames) * 100) : 0;
+                      const intensity = count ? Math.round(18 + (count / openingHeatmap.maxSq) * 72) : 0;
+                      const topMoves = data
+                        ? [...data.topSan.entries()]
+                            .sort((a, b) => b[1] - a[1])
+                            .slice(0, 2)
+                            .map(([m]) => m)
+                            .join(', ')
+                        : '';
+                      const coordLabel =
+                        heatmapColor === 'all'
+                          ? undefined
+                          : heatmapColor === 'white'
+                            ? `${FILES[col]}${RANKS[row]}`
+                            : `${FILES[7 - col]}${RANKS[7 - row]}`;
+                      const rankCoord =
+                        heatmapColor === 'all' ? undefined : heatmapColor === 'white' ? RANKS[row] : RANKS[7 - row];
+                      const fileCoord =
+                        heatmapColor === 'all' ? undefined : heatmapColor === 'white' ? FILES[col] : FILES[7 - col];
+                      const active = squareFilter === key;
+                      const tip = count
+                        ? `${coordLabel ? `${coordLabel} · ` : ''}${count} maç (%${pct})${topMoves ? ` · ${topMoves}` : ''}`
+                        : coordLabel;
+                      return (
+                        <button
+                          key={key}
+                          type="button"
+                          className={`hbsq ${dark ? 'dark' : 'light'} ${count > 0 ? 'hot' : ''} ${active ? 'on' : ''}`}
+                          style={count ? ({ '--sq-heat': `${intensity}%` } as React.CSSProperties) : undefined}
+                          disabled={count === 0}
+                          onClick={() => {
+                            setSquareFilter(active ? null : key);
+                            setHeatmapOpen(false);
+                          }}
+                          title={tip}
+                        >
+                          {vc === 0 && rankCoord && <span className="hb-rank">{rankCoord}</span>}
+                          {vr === 7 && fileCoord && <span className="hb-file">{fileCoord}</span>}
+                          {pct >= 6 && <span className="hb-pct">%{pct}</span>}
+                        </button>
+                      );
+                    }),
+                  )}
+                </div>
+                <div className="heatboard-foot muted small">
+                  <span>İlk 3 hamle yoğunluğu</span>
+                  <span className="heat-legend">
+                    Az <i className="hl-1" />
+                    <i className="hl-2" />
+                    <i className="hl-3" /> Çok
+                  </span>
+                </div>
+              </div>
+
+              <div className="heatmap-grid">
+                {openingHeatmap.items.map((op) => {
+                  const ratio = op.count / openingHeatmap.maxCount;
+                  const heatPct = Math.round(10 + ratio * 38);
+                  const winPct = Math.round((op.wins / op.count) * 100);
+                  const active = openingFilter === op.name;
+                  return (
+                    <button
+                      key={op.name}
+                      className={`heat-tile ${active ? 'on' : ''}`}
+                      style={{ '--heat': `${heatPct}%` } as React.CSSProperties}
+                      onClick={() => {
+                        setOpeningFilter(active ? null : op.name);
+                        setHeatmapOpen(false);
+                      }}
+                      title={`${op.name} — ${op.count} maç (%${winPct} kazanma)`}
+                    >
+                      <div className="heat-top">
+                        {op.eco && <span className="heat-eco">{op.eco}</span>}
+                        <span className="heat-count">{op.count} maç</span>
+                      </div>
+                      <div className="heat-name">{op.name}</div>
+                      <div className="heat-foot">
+                        <span className="muted small">%{winPct} kazanma</span>
+                        <div className="wdl-bar mini">
+                          <span className="wdl-w" style={{ width: `${(op.wins / op.count) * 100}%` }} />
+                          <span className="wdl-d" style={{ width: `${(op.draws / op.count) * 100}%` }} />
+                          <span className="wdl-l" style={{ width: `${(op.losses / op.count) * 100}%` }} />
+                        </div>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

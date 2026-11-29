@@ -16,11 +16,45 @@ function getCtx(): AudioContext | null {
   return ctx;
 }
 
+/** Tek kanala (tek kulağa) düşen veya dengesiz kayıtları her iki kulağa eşit (merkez) stereo buffer'a çevirir. */
+function toCenteredStereo(c: AudioContext, buf: AudioBuffer): AudioBuffer {
+  if (buf.numberOfChannels === 1) {
+    const out = c.createBuffer(2, buf.length, buf.sampleRate);
+    const mono = buf.getChannelData(0);
+    out.copyToChannel(mono, 0);
+    out.copyToChannel(mono, 1);
+    return out;
+  }
+  const ch0 = buf.getChannelData(0);
+  const ch1 = buf.getChannelData(1);
+  let e0 = 0;
+  let e1 = 0;
+  for (let i = 0; i < buf.length; i += 8) {
+    e0 += Math.abs(ch0[i]);
+    e1 += Math.abs(ch1[i]);
+  }
+  // Kanallardan biri çok zayıfsa veya sessizse, aktif kanalları toplayıp iki kulağa eşit dağıt
+  if (e0 === 0 || e1 === 0 || Math.min(e0, e1) / Math.max(e0, e1) < 0.35) {
+    const out = c.createBuffer(2, buf.length, buf.sampleRate);
+    const out0 = out.getChannelData(0);
+    const out1 = out.getChannelData(1);
+    const norm = e0 > 0 && e1 > 0 ? 0.5 : 1;
+    for (let i = 0; i < buf.length; i++) {
+      const s = (ch0[i] + ch1[i]) * norm;
+      out0[i] = s;
+      out1[i] = s;
+    }
+    return out;
+  }
+  return buf;
+}
+
 async function loadOne(c: AudioContext, key: 'move' | 'capture', file: string) {
   try {
     const res = await fetch(new URL(`sounds/${file}`, document.baseURI).href);
     if (!res.ok) return;
-    buffers[key] = await c.decodeAudioData(await res.arrayBuffer());
+    const decoded = await c.decodeAudioData(await res.arrayBuffer());
+    buffers[key] = toCenteredStereo(c, decoded);
   } catch {
     /* ses yüklenemezse sessizce geç */
   }
@@ -33,14 +67,22 @@ function ensureLoaded(c: AudioContext): Promise<void> {
   return loading;
 }
 
-function trigger(c: AudioContext, key: 'move' | 'capture', delaySec = 0, volume = 0.75) {
+function trigger(c: AudioContext, key: 'move' | 'capture', delaySec = 0, volume = 0.5) {
   const buf = buffers[key];
   if (!buf) return;
   const src = c.createBufferSource();
   src.buffer = buf;
+
+  // Sert tiz tıklamaları yumuşatan alçak geçiren filtre
+  const filter = c.createBiquadFilter();
+  filter.type = 'lowpass';
+  filter.frequency.value = 3200;
+  filter.Q.value = 0.5;
+
   const gain = c.createGain();
   gain.gain.value = volume;
-  src.connect(gain).connect(c.destination);
+
+  src.connect(filter).connect(gain).connect(c.destination);
   src.start(c.currentTime + delaySec);
 }
 
@@ -50,12 +92,12 @@ export function playSound(kind: SoundKind, enabled: boolean) {
   if (!c) return;
 
   const run = () => {
-    if (kind === 'capture') trigger(c, 'capture', 0, 0.85);
+    if (kind === 'capture') trigger(c, 'capture', 0, 0.55);
     else if (kind === 'castle') {
-      trigger(c, 'move', 0, 0.7);
-      trigger(c, 'move', 0.09, 0.75);
+      trigger(c, 'move', 0, 0.45);
+      trigger(c, 'move', 0.09, 0.5);
     } else {
-      trigger(c, 'move', 0, 0.75);
+      trigger(c, 'move', 0, 0.5);
     }
   };
 
