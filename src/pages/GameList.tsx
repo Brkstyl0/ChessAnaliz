@@ -19,6 +19,8 @@ import {
   type MonthRef,
 } from '../lib/chesscom';
 import { navigate } from '../App';
+import { analyzeProfileGames } from '../analysis/profile';
+import { ProfileAnalysisModal } from '../components/ProfileAnalysisModal';
 
 const MONTHS_TR = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
 const CLASS_TR: Record<string, string> = { bullet: 'Bullet', blitz: 'Blitz', rapid: 'Rapid', daily: 'Günlük' };
@@ -126,6 +128,7 @@ export function GameListPage({ user, year, month }: { user: string; year?: numbe
   const [openingFilter, setOpeningFilter] = useState<string | null>(null);
   const [squareFilter, setSquareFilter] = useState<string | null>(null);
   const [heatmapOpen, setHeatmapOpen] = useState(false);
+  const [analysisOpen, setAnalysisOpen] = useState(false);
   const [heatmapColor, setHeatmapColor] = useState<'all' | 'white' | 'black'>('all');
   const [boardFlipped, setBoardFlipped] = useState(false);
 
@@ -149,6 +152,7 @@ export function GameListPage({ user, year, month }: { user: string; year?: numbe
     setOpeningFilter(null);
     setSquareFilter(null);
     setHeatmapOpen(false);
+    setAnalysisOpen(false);
 
     getArchives(user)
       .then((m) => {
@@ -304,6 +308,11 @@ export function GameListPage({ user, year, month }: { user: string; year?: numbe
     { key: 'bullet', label: 'Bullet', val: ccStats?.chess_bullet?.last?.rating },
   ].filter((r) => r.val !== undefined);
 
+  const profileReport = useMemo(() => {
+    if (!games || !games.length) return null;
+    return analyzeProfileGames(games, user);
+  }, [games, user]);
+
   return (
     <div className="list-page">
       {/* Profil kartı */}
@@ -335,28 +344,41 @@ export function GameListPage({ user, year, month }: { user: string; year?: numbe
         </div>
 
         {selected && months && (
-          <div className="month-nav">
-            <button
-              className="icon-btn"
-              disabled={selIdx >= months.length - 1}
-              onClick={() => goMonth(months[selIdx + 1])}
-              aria-label="Önceki ay"
-              title="Önceki ay"
-            >
-              ‹
-            </button>
-            <span>
-              {MONTHS_TR[selected.month - 1]} {selected.year}
-            </span>
-            <button
-              className="icon-btn"
-              disabled={selIdx <= 0}
-              onClick={() => goMonth(months[selIdx - 1])}
-              aria-label="Sonraki ay"
-              title="Sonraki ay"
-            >
-              ›
-            </button>
+          <div className="profile-actions">
+            {profileReport && (
+              <button
+                type="button"
+                className="analyze-profile-btn"
+                onClick={() => setAnalysisOpen(true)}
+              >
+                <span className="apb-dot" style={{ background: profileReport.archetype.color }} aria-hidden="true" />
+                Profilimi Analiz Et
+                <span className="apb-role">{profileReport.archetype.title}</span>
+              </button>
+            )}
+            <div className="month-nav">
+              <button
+                className="icon-btn"
+                disabled={selIdx >= months.length - 1}
+                onClick={() => goMonth(months[selIdx + 1])}
+                aria-label="Önceki ay"
+                title="Önceki ay"
+              >
+                ‹
+              </button>
+              <span>
+                {MONTHS_TR[selected.month - 1]} {selected.year}
+              </span>
+              <button
+                className="icon-btn"
+                disabled={selIdx <= 0}
+                onClick={() => goMonth(months[selIdx - 1])}
+                aria-label="Sonraki ay"
+                title="Sonraki ay"
+              >
+                ›
+              </button>
+            </div>
           </div>
         )}
       </section>
@@ -733,6 +755,17 @@ export function GameListPage({ user, year, month }: { user: string; year?: numbe
             </div>
           </div>
         </div>
+      )}
+      {/* Profil Analizi Modalı */}
+      {analysisOpen && profileReport && selected && (
+        <ProfileAnalysisModal
+          user={profile?.username ?? user}
+          monthLabel={`${MONTHS_TR[selected.month - 1]} ${selected.year}`}
+          report={profileReport}
+          onClose={() => setAnalysisOpen(false)}
+          onSelectOpening={(name) => setOpeningFilter(name)}
+          onOpenGame={(id) => navigate(`/g/${encodeURIComponent(user)}/${selected.year}/${selected.month}/${id}`)}
+        />
       )}
     </div>
   );
