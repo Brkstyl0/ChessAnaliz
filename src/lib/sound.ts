@@ -110,3 +110,33 @@ export function soundForSan(san: string): SoundKind {
   if (san.startsWith('O-O')) return 'castle';
   return 'move';
 }
+
+/** Hamle sınıfına göre hafif, rahatsız etmeyen mikro ses geri bildirimi. */
+export function playClassCue(cls: string, enabled: boolean) {
+  if (!enabled) return;
+  if (cls !== 'brilliant' && cls !== 'great' && cls !== 'blunder') return;
+  const c = getCtx();
+  if (!c) return;
+
+  const tone = (freq: number, delay: number, dur: number, vol: number, type: OscillatorType = 'sine') => {
+    const osc = c.createOscillator();
+    const gain = c.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, c.currentTime + delay);
+    gain.gain.setValueAtTime(0.0001, c.currentTime + delay);
+    gain.gain.exponentialRampToValueAtTime(vol, c.currentTime + delay + 0.015);
+    gain.gain.exponentialRampToValueAtTime(0.0001, c.currentTime + delay + dur);
+    osc.connect(gain).connect(c.destination);
+    osc.start(c.currentTime + delay);
+    osc.stop(c.currentTime + delay + dur + 0.02);
+  };
+
+  if (cls === 'brilliant') {
+    tone(587.33, 0.04, 0.16, 0.06); // D5
+    tone(880, 0.12, 0.24, 0.055); // A5
+  } else if (cls === 'great') {
+    tone(523.25, 0.05, 0.14, 0.045); // C5
+  } else if (cls === 'blunder') {
+    tone(196, 0.05, 0.2, 0.06, 'triangle'); // G3 yumuşak uyarı
+  }
+}

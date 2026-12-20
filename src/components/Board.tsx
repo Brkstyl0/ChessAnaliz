@@ -10,6 +10,9 @@ export interface BoardProps {
   orientation: Color;
   turnColor: Color;
   lastMove?: Key[];
+  lastMoveColor?: string;
+  pulseKey?: string;
+  pulseColor?: string;
   check: boolean;
   dests: Map<Key, Key[]>;
   shapes: DrawShape[];
@@ -144,8 +147,23 @@ export function Board(p: BoardProps) {
   });
 
   return (
-    <div className="board-stage">
+    <div
+      className={`board-stage ${p.lastMoveColor ? 'has-cls-tint' : ''}`}
+      style={
+        p.lastMoveColor
+          ? ({ '--last-move-tint': p.lastMoveColor } as React.CSSProperties)
+          : undefined
+      }
+    >
       <div ref={el} className="board" />
+      {p.pulseKey && p.pulseColor && (
+        <div
+          key={p.pulseKey}
+          className="board-pulse"
+          style={{ '--pulse-color': p.pulseColor } as React.CSSProperties}
+          aria-hidden="true"
+        />
+      )}
       {knightArrows.length > 0 && (
         <svg className="board-overlay" viewBox="0 0 800 800" aria-hidden="true">
           {knightArrows.map((s, i) => (

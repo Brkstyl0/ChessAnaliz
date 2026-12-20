@@ -562,6 +562,15 @@ button:focus-visible, a:focus-visible, input:focus-visible, [tabindex]:focus-vis
 .board-stage { position: relative; width: 100%; height: 100%; }
 .board { width: 100%; height: 100%; }
 .board-overlay { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 4; }
+.board-pulse {
+  position: absolute; inset: 0; border-radius: 6px; pointer-events: none; z-index: 5;
+  box-shadow: inset 0 0 0 4px var(--pulse-color);
+  animation: boardPulse 0.45s ease-out forwards;
+}
+@keyframes boardPulse {
+  0% { opacity: 0.9; box-shadow: inset 0 0 0 5px var(--pulse-color); }
+  100% { opacity: 0; box-shadow: inset 0 0 0 1px var(--pulse-color); }
+}
 
 /* İnce, sade kaydırma çubukları */
 .movelist::-webkit-scrollbar, .card::-webkit-scrollbar, .stats-panel::-webkit-scrollbar { width: 6px; }
@@ -579,7 +588,19 @@ button:focus-visible, a:focus-visible, input:focus-visible, [tabindex]:focus-vis
   background-size: 25% 25%;
   border-radius: 4px;
 }
-cg-board square.last-move { background-color: rgba(222, 196, 92, 0.42); }
+cg-board square.last-move { background-color: rgba(222, 196, 92, 0.42); transition: background-color 0.2s ease; }
+.board-stage.has-cls-tint cg-board square.last-move {
+  background-color: color-mix(in srgb, var(--last-move-tint) 36%, transparent);
+}
+.cg-wrap svg.cg-custom-svgs g {
+  animation: badgePop 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+  transform-box: fill-box;
+  transform-origin: center;
+}
+@keyframes badgePop {
+  0% { opacity: 0; transform: scale(0.6); }
+  100% { opacity: 1; transform: scale(1); }
+}
 cg-board square.selected { background-color: rgba(63, 111, 88, 0.35); }
 cg-board square.move-dest { background: radial-gradient(rgba(30, 40, 30, 0.24) 19%, transparent 20%); }
 cg-board square.oc.move-dest { background: radial-gradient(transparent 0%, transparent 79%, rgba(30, 40, 30, 0.24) 80%); }
@@ -692,6 +713,28 @@ cg-board square.check { background: radial-gradient(ellipse at center, rgba(220,
 .card.explain .card-head strong { font-size: 15px; font-weight: 650; }
 .card.explain p { font-size: 14px; line-height: 1.55; margin: 5px 0; }
 .card.explain-empty { background: var(--surface-alt); }
+.win-delta-pill {
+  margin-left: auto; font-size: 11.5px; font-weight: 700; padding: 2px 7px; border-radius: 999px;
+  font-variant-numeric: tabular-nums; flex: none;
+}
+.win-delta-pill.bad { background: rgba(207, 68, 54, 0.16); color: var(--loss-text); }
+.win-delta-pill.good { background: rgba(90, 154, 91, 0.16); color: var(--win-text); }
+.win-delta-pill.flat { background: var(--surface-alt); color: var(--muted); }
+.win-delta-wrap {
+  display: flex; align-items: center; gap: 8px; margin: 2px 0 6px;
+}
+.win-delta-track {
+  position: relative; flex: 1; height: 6px; border-radius: 999px;
+  background: var(--surface-alt); overflow: visible;
+}
+.win-delta-fill {
+  height: 100%; border-radius: 999px; transition: width 0.3s ease;
+}
+.win-delta-before {
+  position: absolute; top: -2px; width: 2px; height: 10px; border-radius: 2px;
+  background: var(--text); opacity: 0.45; transform: translateX(-50%);
+}
+.win-delta-nums { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .cls-dot {
   min-width: 24px; height: 24px; border-radius: 12px; color: #fff; font-size: 12px; font-weight: 700;
   display: inline-flex; align-items: center; justify-content: center; padding: 0 5px;

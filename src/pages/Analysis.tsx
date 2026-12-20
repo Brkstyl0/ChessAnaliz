@@ -9,7 +9,7 @@ import { fromChessCom, formatClock, type LoadedGame } from '../lib/game';
 import { posFromFen, playLine, toEngineUci, userMove, figurine, type Key, type LineStep } from '../lib/chess';
 import { idbGet, idbSet } from '../lib/idb';
 import { DEPTHS, useSettings } from '../lib/settings';
-import { playSound, soundForSan } from '../lib/sound';
+import { playClassCue, playSound, soundForSan } from '../lib/sound';
 import { fenKey, getLiveEngine, getReviewPool } from '../engine/engine';
 import {
   BAD_CLASSES,
@@ -120,6 +120,7 @@ function AnalysisView({ game, user }: { game: LoadedGame; user: string }) {
   const [reviewError, setReviewError] = useState<string | null>(null);
   const [explore, setExplore] = useState<Explore | null>(null);
   const [preview, setPreview] = useState<Preview | null>(null);
+  const [hoverArrow, setHoverArrow] = useState<{ uci: string; brush: string } | null>(null);
   const [live, setLive] = useState<{ fen: string; depth: number; lines: Line[] } | null>(null);
   const [orientation, setOrientation] = useState<Color>(
     game.black.name.toLowerCase() === user.toLowerCase() ? 'black' : 'white',
@@ -253,12 +254,15 @@ function AnalysisView({ game, user }: { game: LoadedGame; user: string }) {
       const next = Math.max(0, Math.min(N, i));
       if (next !== cur && next > 0) {
         playSound(soundForSan(game.plies[next - 1].san), settings.sound);
+        const ev = evals[next - 1];
+        if (ev) playClassCue(ev.cls, settings.sound);
       }
+      setHoverArrow(null);
       setPreview(null);
       setExplore(null);
       setCur(next);
     },
-    [N, cur, game.plies, settings.sound],
+    [N, cur, game.plies, evals, settings.sound],
   );
 
   const jumpBad = useCallback(
@@ -354,25 +358,35 @@ function AnalysisView({ game, user }: { game: LoadedGame; user: string }) {
   };
 
   // ---------- Tahta şekilleri ----------
+  const activeEv = !preview && !exploring && cur > 0 ? evals[cur - 1] : undefined;
   const shapes = useMemo(() => {
     const s: DrawShape[] = [];
     if (preview) return s;
     if (!exploring && cur > 0) {
       const ev = evals[cur - 1];
       const ply = game.plies[cur - 1];
-      if (ev) {
-        if (BAD_CLASSES.has(ev.cls)) {
-          const best = analyses[cur - 1]?.lines[0]?.pv[0];
-          if (best) s.push(arrow(best, 'green'));
-          (analyses[cur]?.lines[0]?.pv.slice(0, 3) ?? []).forEach((u, k) => s.push(arrow(u, 'red', String(k + 1))));
+      if (hoverArrow) {
+        s.push(arrow(hoverArrow.uci, hoverArrow.brush));
+      } else if (ev && BAD_CLASSES.has(ev.cls)) {
+        const reply = analyses[cur]?.lines[0]?.pv[0];
+        if (reply) s.push(arrow(reply, 'red'));
+        const best = analyses[cur - 1]?.lines[0]?.pv[0];
+        if (best && (!reply || best.slice(0, 4) !== reply.slice(0, 4))) {
+          s.push(arrow(best, 'green'));
         }
-        s.push(badge(ply.lastMove[1], ev.cls));
       }
+      if (ev) s.push(badge(ply.lastMove[1], ev.cls));
     } else if (lines[0]?.pv[0] && (exploring || cur === 0)) {
       s.push(arrow(lines[0].pv[0], 'blue'));
     }
     return s;
-  }, [preview, exploring, cur, evals, analyses, lines, game]);
+  }, [preview, exploring, cur, evals, analyses, lines, game, hoverArrow]);
+  const lastMoveColor = activeEv ? CLASS_INFO[activeEv.cls].color : undefined;
+  const pulseColor =
+    activeEv && (activeEv.cls === 'blunder' || activeEv.cls === 'brilliant' || activeEv.cls === 'great')
+      ? CLASS_INFO[activeEv.cls].color
+      : undefined;
+  const pulseKey = pulseColor ? `${cur}-${activeEv!.cls}` : undefined;
 
   // ---------- Açıklama ----------
   const explanation = useMemo(() => {
@@ -468,6 +482,9 @@ function AnalysisView({ game, user }: { game: LoadedGame; user: string }) {
               orientation={orientation}
               turnColor={pos.turn}
               lastMove={view.lastMove}
+              lastMoveColor={lastMoveColor}
+              pulseKey={pulseKey}
+              pulseColor={pulseColor}
               check={pos.isCheck()}
               dests={dests}
               shapes={shapes}
@@ -567,7 +584,12 @@ function AnalysisView({ game, user }: { game: LoadedGame; user: string }) {
                 />
               </div>
             ) : explanation ? (
-              <ExplainCard explanation={explanation} cls={evals[cur - 1]!.cls} onChain={startChain} />
+              <ExplainCard
+                explanation={explanation}
+                ev={evals[cur - 1]!}
+                onChain={startChain}
+                onHoverArrow={setHoverArrow}
+              />
             ) : (
               <div className="card explain explain-empty">
                 <div className="card-head">
@@ -609,14 +631,22 @@ function AnalysisView({ game, user }: { game: LoadedGame; user: string }) {
 
 function ExplainCard({
   explanation,
-  cls,
+  ev,
   onChain,
+  onHoverArrow,
 }: {
   explanation: ReturnType<typeof explainPly>;
-  cls: MoveClass;
+  ev: MoveEval;
   onChain: (c: Chain, idx?: number) => void;
+  onHoverArrow: (a: { uci: string; brush: string } | null) => void;
 }) {
-  const info = CLASS_INFO[cls];
+  const info = CLASS_INFO[ev.cls];
+  const wb = Math.round(ev.winBefore);
+  const wa = Math.round(ev.winAfter);
+  const diff = wa - wb;
+  const deltaLabel = diff === 0 ? '±0%' : diff > 0 ? `+%${diff}` : `−%${Math.abs(diff)}`;
+  const showDelta = !Number.isNaN(wb) && !Number.isNaN(wa);
+
   return (
     <div className="card explain" style={{ '--cls-color': info.color } as React.CSSProperties}>
       <div className="card-head">
@@ -624,7 +654,23 @@ function ExplainCard({
           {info.symbol}
         </span>
         <strong>{explanation.headline}</strong>
+        {showDelta && (
+          <span className={`win-delta-pill ${diff < -5 ? 'bad' : diff > 2 ? 'good' : 'flat'}`}>
+            {deltaLabel}
+          </span>
+        )}
       </div>
+      {showDelta && (
+        <div className="win-delta-wrap" title={`Kazanma şansı: %${wb} → %${wa}`}>
+          <div className="win-delta-track">
+            <div className="win-delta-fill" style={{ width: `${wa}%`, background: info.color }} />
+            <span className="win-delta-before" style={{ left: `${wb}%` }} />
+          </div>
+          <span className="win-delta-nums muted small">
+            %{wb} → %{wa}
+          </span>
+        </div>
+      )}
       {explanation.tags.length > 0 && (
         <div className="motif-tags">
           {explanation.tags.map((t) => (
@@ -646,7 +692,23 @@ function ExplainCard({
               ▶ oynat
             </button>
           </div>
-          <ChainView steps={c.steps} tone={c.tone} max={8} onPick={(idx) => onChain(c, idx)} />
+          <ChainView
+            steps={c.steps}
+            tone={c.tone}
+            max={8}
+            onPick={(idx) => onChain(c, idx)}
+            onHover={(idx) => {
+              if (idx === null) {
+                onHoverArrow(null);
+                return;
+              }
+              const step = c.steps[idx];
+              if (!step) return;
+              // Kötü zincirde çift indeksler rakip (kırmızı), tek indeksler senin cevabın (mavi)
+              const brush = c.tone === 'bad' ? (idx % 2 === 0 ? 'red' : 'blue') : 'green';
+              onHoverArrow({ uci: step.uci, brush });
+            }}
+          />
         </div>
       ))}
     </div>
