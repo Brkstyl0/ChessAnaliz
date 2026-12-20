@@ -185,7 +185,7 @@ export const CLASS_INFO: Record<MoveClass, { label: string; symbol: string; colo
   inaccuracy: { label: 'Zayıf hamle', symbol: '?!', color: '#e1a72a' },
   mistake: { label: 'Hata', symbol: '?', color: '#e07b2b' },
   blunder: { label: 'Büyük hata', symbol: '??', color: '#cf4436' },
-  forced: { label: 'Zorunlu', symbol: '□', color: '#8d8d86' },
+  forced: { label: 'Zorunlu', symbol: '→', color: '#6e7681' },
 };
 
 export const BAD_CLASSES = new Set<MoveClass>(['inaccuracy', 'mistake', 'blunder']);

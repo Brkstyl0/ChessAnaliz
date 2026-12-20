@@ -3,6 +3,7 @@ import { HomePage } from './pages/Home';
 import { GameListPage } from './pages/GameList';
 import { AnalysisPage } from './pages/Analysis';
 import { SettingsButton } from './components/Settings';
+import { IconMoon, IconSoundOff, IconSoundOn, IconSun } from './components/Icons';
 import { resolvedTheme, toggleSound, toggleTheme, useSettings } from './lib/settings';
 
 function useHash() {
@@ -70,7 +71,7 @@ function SoundToggle() {
       aria-label={s.sound ? 'Sesleri kapat' : 'Sesleri aç'}
       title={s.sound ? 'Sesleri kapat' : 'Sesleri aç'}
     >
-      {s.sound ? '🔊' : '🔇'}
+      {s.sound ? <IconSoundOn size={17} /> : <IconSoundOff size={17} />}
     </button>
   );
 }
@@ -85,7 +86,7 @@ function ThemeToggle() {
       aria-label={dark ? 'Açık moda geç' : 'Karanlık moda geç'}
       title={dark ? 'Açık moda geç' : 'Karanlık moda geç'}
     >
-      {dark ? '☀' : '☾'}
+      {dark ? <IconSun size={17} /> : <IconMoon size={17} />}
     </button>
   );
 }

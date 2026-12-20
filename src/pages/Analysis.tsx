@@ -32,6 +32,18 @@ import { EvalBar, EvalGraph } from '../components/Eval';
 import { MoveList } from '../components/MoveList';
 import { ChainView } from '../components/ChainView';
 import { StatsPanel } from '../components/StatsPanel';
+import {
+  IconClose,
+  IconExternal,
+  IconFirst,
+  IconFlip,
+  IconLast,
+  IconNext,
+  IconPause,
+  IconPlay,
+  IconPrev,
+  IconRestart,
+} from '../components/Icons';
 
 export function AnalysisPage({ user, year, month, id }: { user: string; year: number; month: number; id: string }) {
   const [game, setGame] = useState<LoadedGame | null>(null);
@@ -105,6 +117,7 @@ function AnalysisView({ game, user }: { game: LoadedGame; user: string }) {
   const [tab, setTab] = useState<'moves' | 'stats'>('moves');
   const [analyses, setAnalyses] = useState<(PosAnalysis | undefined)[]>(() => Array(N + 1).fill(undefined));
   const [reviewing, setReviewing] = useState(false);
+  const [reviewError, setReviewError] = useState<string | null>(null);
   const [explore, setExplore] = useState<Explore | null>(null);
   const [preview, setPreview] = useState<Preview | null>(null);
   const [live, setLive] = useState<{ fen: string; depth: number; lines: Line[] } | null>(null);
@@ -125,6 +138,7 @@ function AnalysisView({ game, user }: { game: LoadedGame; user: string }) {
         return;
       }
       setAnalyses(Array(N + 1).fill(undefined));
+      setReviewError(null);
       setReviewing(true);
       const acc: (PosAnalysis | undefined)[] = Array(N + 1).fill(undefined);
       await reviewGame(
@@ -140,7 +154,13 @@ function AnalysisView({ game, user }: { game: LoadedGame; user: string }) {
       if (cancelled) return;
       setReviewing(false);
       await idbSet(key, acc);
-    })().catch((e) => console.error(e));
+    })().catch((e) => {
+      console.error(e);
+      if (!cancelled) {
+        setReviewing(false);
+        setReviewError('Motor analizi sırasında bir hata oluştu. Sayfayı yenileyerek tekrar deneyebilirsiniz.');
+      }
+    });
     return () => {
       cancelled = true;
       getReviewPool().stopAll();
@@ -289,7 +309,10 @@ function AnalysisView({ game, user }: { game: LoadedGame; user: string }) {
       else if (e.key === 'ArrowRight') forward();
       else if (e.key === 'Home') go(0);
       else if (e.key === 'End') go(N);
-      else if (e.key === 'Escape') setPreview(null);
+      else if (e.key === 'Escape') {
+        if (preview) setPreview(null);
+        else if (explore) setExplore(null);
+      }
       else if (e.key === 'f' || e.key === 'F') setOrientation((o) => opposite(o));
       else if (e.key === ' ' && preview) setPreview({ ...preview, playing: !preview.playing });
       else return;
@@ -297,7 +320,7 @@ function AnalysisView({ game, user }: { game: LoadedGame; user: string }) {
     };
     addEventListener('keydown', onKey);
     return () => removeEventListener('keydown', onKey);
-  }, [back, forward, go, jumpBad, N, preview]);
+  }, [back, forward, go, jumpBad, N, preview, explore]);
 
   // Zincir otomatik oynatma
   useEffect(() => {
@@ -361,6 +384,14 @@ function AnalysisView({ game, user }: { game: LoadedGame; user: string }) {
   }, [exploring, cur, evals, analyses, game]);
 
   const wins = useMemo(() => analyses.map((a) => (a ? winPct(a.lines[0]?.score) : undefined)), [analyses]);
+  const scores = useMemo(() => analyses.map((a) => a?.lines[0]?.score), [analyses]);
+  const graphLabels = useMemo(
+    () => [
+      'Başlangıç',
+      ...game.plies.map((p) => `${p.moveNumber}${p.color === 'white' ? '.' : '…'} ${figurine(p.san)}`),
+    ],
+    [game.plies],
+  );
   const marks = useMemo(
     () => evals.flatMap((e, i) => (e && MARK_CLASSES.has(e.cls) ? [{ i: i + 1, cls: e.cls }] : [])),
     [evals],
@@ -395,16 +426,16 @@ function AnalysisView({ game, user }: { game: LoadedGame; user: string }) {
   const controlsEl = (
     <div className={`controls ${isMobile ? 'mobile-controls' : ''}`}>
       <button className="icon-btn" onClick={() => go(0)} aria-label="Başlangıca git" title="Başa (Home)">
-        ⏮
+        <IconFirst size={16} />
       </button>
       <button className="icon-btn nav-main" onClick={back} aria-label="Önceki hamle" title="Geri (←)">
-        ◀
+        <IconPrev size={18} />
       </button>
       <button className="icon-btn nav-main" onClick={forward} aria-label="Sonraki hamle" title="İleri (→)">
-        ▶
+        <IconNext size={18} />
       </button>
       <button className="icon-btn" onClick={() => go(N)} aria-label="Sona git" title="Sona (End)">
-        ⏭
+        <IconLast size={16} />
       </button>
       <span className="ctrl-sep" />
       <button className="icon-btn" onClick={() => jumpBad(-1)} aria-label="Önceki hataya git" title="Önceki hata (Shift+←)">
@@ -415,11 +446,11 @@ function AnalysisView({ game, user }: { game: LoadedGame; user: string }) {
       </button>
       {!isMobile && <span className="spacer" />}
       <button className="icon-btn" onClick={() => setOrientation((o) => opposite(o))} aria-label="Tahtayı çevir" title="Tahtayı çevir (F)">
-        ⇅
+        <IconFlip size={15} />
       </button>
       {game.url && (
         <a className="icon-btn" href={game.url} target="_blank" rel="noreferrer" aria-label="Chess.com'da aç" title="Chess.com'da aç">
-          ↗
+          <IconExternal size={15} />
         </a>
       )}
     </div>
@@ -447,21 +478,23 @@ function AnalysisView({ game, user }: { game: LoadedGame; user: string }) {
         <div className="player-row">{player(orientation)}</div>
         {isMobile && controlsEl}
         <div className="graph-row">
-          <EvalGraph wins={wins} marks={marks} cur={cur} onSelect={go} />
+          <EvalGraph wins={wins} scores={scores} labels={graphLabels} marks={marks} cur={cur} onSelect={go} />
         </div>
       </div>
 
       <aside className="panel">
         <div className="panel-tabs">
-          <div className="segmented">
-            <button className={tab === 'moves' ? 'on' : ''} onClick={() => setTab('moves')}>
+          <div className="segmented" role="tablist" aria-label="Analiz paneli sekmeleri">
+            <button role="tab" aria-selected={tab === 'moves'} className={tab === 'moves' ? 'on' : ''} onClick={() => setTab('moves')}>
               Hamleler
             </button>
-            <button className={tab === 'stats' ? 'on' : ''} onClick={() => setTab('stats')}>
+            <button role="tab" aria-selected={tab === 'stats'} className={tab === 'stats' ? 'on' : ''} onClick={() => setTab('stats')}>
               İstatistikler
             </button>
           </div>
         </div>
+
+        {reviewError && <div className="error small" role="alert">{reviewError}</div>}
 
         {reviewing && (
           <div
@@ -492,9 +525,14 @@ function AnalysisView({ game, user }: { game: LoadedGame; user: string }) {
             {exploring && (
               <div className="explore-bar">
                 <span className="muted small">Keşif</span>
-                <ChainView steps={explore!.steps} tone="neutral" activeIdx={explore!.steps.length} onPick={() => undefined} />
-                <button className="link" onClick={() => setExplore(null)} aria-label="Keşif modundan çık" title="Keşif modundan çık">
-                  ✕
+                <ChainView
+                  steps={explore!.steps}
+                  tone="neutral"
+                  activeIdx={explore!.steps.length}
+                  onPick={(i) => setExplore((ex) => (ex ? { ...ex, steps: ex.steps.slice(0, i) } : null))}
+                />
+                <button className="icon-btn" onClick={() => setExplore(null)} aria-label="Keşif modundan çık" title="Keşif modundan çık (Esc)">
+                  <IconClose size={14} />
                 </button>
               </div>
             )}
@@ -505,7 +543,7 @@ function AnalysisView({ game, user }: { game: LoadedGame; user: string }) {
                   <strong>{preview.title}</strong>
                   <span className="spacer" />
                   <button className="icon-btn" onClick={() => setPreview({ ...preview, idx: 0, playing: true })} aria-label="Baştan oynat" title="Baştan oynat">
-                    ↺
+                    <IconRestart size={15} />
                   </button>
                   <button
                     className="icon-btn"
@@ -515,10 +553,10 @@ function AnalysisView({ game, user }: { game: LoadedGame; user: string }) {
                     aria-label={preview.playing ? 'Duraklat' : 'Oynat'}
                     title="Oynat / Duraklat (Boşluk)"
                   >
-                    {preview.playing ? '❚❚' : '▶'}
+                    {preview.playing ? <IconPause size={14} /> : <IconPlay size={14} />}
                   </button>
                   <button className="icon-btn" onClick={() => setPreview(null)} aria-label="Önizlemeyi kapat" title="Kapat (Esc)">
-                    ✕
+                    <IconClose size={15} />
                   </button>
                 </div>
                 <ChainView
@@ -530,7 +568,20 @@ function AnalysisView({ game, user }: { game: LoadedGame; user: string }) {
               </div>
             ) : explanation ? (
               <ExplainCard explanation={explanation} cls={evals[cur - 1]!.cls} onChain={startChain} />
-            ) : null}
+            ) : (
+              <div className="card explain explain-empty">
+                <div className="card-head">
+                  <strong>
+                    {game.white.name} – {game.black.name}
+                  </strong>
+                </div>
+                <p className="muted small">
+                  {cur === 0
+                    ? 'Hamle açıklamalarını görmek için ileri ok tuşunu (→) kullanın veya listeden bir hamle seçin.'
+                    : 'Bu hamlenin analizi hazırlanıyor…'}
+                </p>
+              </div>
+            )}
 
             <MoveList
               plies={game.plies}

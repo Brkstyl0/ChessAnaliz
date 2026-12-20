@@ -9,9 +9,25 @@ import { formatClock, type LoadedGame, type Ply } from '../lib/game';
 import { playLine, posFromFen, pieceCounts, materialOf, ROLES, VALUE, figurine, type LineStep } from '../lib/chess';
 import { BAD_CLASSES, CLASS_INFO, forColor, winPct, type MoveEval, type PosAnalysis, type Score } from './review';
 
-const ROLE_TR: Record<Role, string> = { pawn: 'piyon', knight: 'at', bishop: 'fil', rook: 'kale', queen: 'vezir', king: 'şah' };
+export const ROLE_TR: Record<Role, string> = { pawn: 'piyon', knight: 'at', bishop: 'fil', rook: 'kale', queen: 'vezir', king: 'şah' };
+export const ROLE_TR_CAP: Record<Role, string> = { pawn: 'Piyon', knight: 'At', bishop: 'Fil', rook: 'Kale', queen: 'Vezir', king: 'Şah' };
 const ROLE_TR_ACC: Record<Role, string> = { pawn: 'piyonu', knight: 'atı', bishop: 'fili', rook: 'kaleyi', queen: 'veziri', king: 'şahı' };
+const ROLE_TR_GEN: Record<Role, string> = { pawn: 'piyonun', knight: 'atın', bishop: 'filin', rook: 'kalenin', queen: 'vezirin', king: 'şahın' };
 const NUM_TR = ['', 'bir', 'iki', 'üç', 'dört', 'beş', 'altı', 'yedi', 'sekiz'];
+
+/** Bir hamlenin kısa Türkçe hareket özetini döndürür (ör. "At f3→e5", "Piyon a7→a5", "Kısa rok"). */
+export function describeMoveShort(ply: Ply): string {
+  const beforePos = posFromFen(ply.fenBefore);
+  const castle = castlingSide(beforePos, ply.move);
+  if (castle) return castle === 'h' ? 'Kısa rok' : 'Uzun rok';
+  const moved = beforePos.board.get(ply.move.from);
+  const captured = beforePos.board.get(ply.move.to);
+  const [fromSq, toSq] = ply.lastMove;
+  const piece = moved ? ROLE_TR_CAP[moved.role] : 'Taş';
+  const sep = captured ? '×' : '→';
+  const promo = ply.move.promotion ? `=${ROLE_TR_CAP[ply.move.promotion]}` : '';
+  return `${piece} ${fromSq}${sep}${toSq}${promo}`;
+}
 
 function listPieces(c: Partial<Record<Role, number>>): string {
   const parts = ROLES.filter((r) => (c[r] ?? 0) > 0).map((r) => `${NUM_TR[c[r]!] ?? c[r]} ${ROLE_TR[r]}`);
@@ -48,6 +64,29 @@ const mateFor = (s: Score | undefined, side: Color): number | undefined => {
   return side === 'white' ? s.mate : -s.mate;
 };
 
+function isEndgamePos(pos: Position): boolean {
+  let nonPawn = 0;
+  for (const c of ['white', 'black'] as Color[]) {
+    const counts = pieceCounts(pos, c);
+    for (const r of ROLES) if (r !== 'pawn') nonPawn += counts[r] * VALUE[r];
+  }
+  return nonPawn <= 24;
+}
+
+function isPassedPawn(pos: Position, sq: Square, color: Color): boolean {
+  const opp = opposite(color);
+  const f = squareFile(sq);
+  const r = squareRank(sq);
+  const dir = color === 'white' ? 1 : -1;
+  for (let nr = r + dir; nr >= 0 && nr < 8; nr += dir) {
+    for (let nf = Math.max(0, f - 1); nf <= Math.min(7, f + 1); nf++) {
+      const p = pos.board.get(nr * 8 + nf);
+      if (p?.role === 'pawn' && p.color === opp) return false;
+    }
+  }
+  return true;
+}
+
 // ---------- Taktik ve pozisyonel motif tespiti ----------
 
 interface MotifReport {
@@ -56,6 +95,7 @@ interface MotifReport {
 }
 
 const CENTER = new Set(['d4', 'e4', 'd5', 'e5']);
+const EXT_CENTER = new Set(['c3', 'd3', 'e3', 'f3', 'c4', 'f4', 'c5', 'f5', 'c6', 'd6', 'e6', 'f6']);
 
 function detectMotifs(ply: Ply, beforePos: Position, afterPos: Position): MotifReport {
   const tags: string[] = [];
@@ -64,7 +104,9 @@ function detectMotifs(ply: Ply, beforePos: Position, afterPos: Position): MotifR
   const opp = opposite(me);
   const movedPiece = afterPos.board.get(ply.move.to);
   const captured = beforePos.board.get(ply.move.to);
+  const fromName = makeSquare(ply.move.from);
   const destName = makeSquare(ply.move.to);
+  const endgame = isEndgamePos(afterPos);
 
   // 1. Rok
   const castle = castlingSide(beforePos, ply.move);
@@ -79,14 +121,22 @@ function detectMotifs(ply: Ply, beforePos: Position, afterPos: Position): MotifR
     notes.push(`Piyon ${destName} karesinde ${ROLE_TR[ply.move.promotion]} olarak terfi etti.`);
   }
 
-  // 3. Şah çekme / Çifte şah
-  if (afterPos.isCheck()) {
+  // 3. Şah çekme / Çifte şah / Şahtan kaçış
+  if (beforePos.isCheck()) {
+    tags.push('Savunma');
+    notes.push(
+      movedPiece?.role === 'king'
+        ? `Şah tehdidi altından ${destName} karesine çıkılarak kurtulundu.`
+        : `${ROLE_TR_CAP[movedPiece?.role ?? 'pawn']} ile şah tehdidi bertaraf edildi.`,
+    );
+  } else if (afterPos.isCheck()) {
     const checkers = afterPos.ctx().checkers;
     if (checkers.size() >= 2) {
       tags.push('Çifte şah');
       notes.push('Aynı anda iki taşla şah çekiliyor; rakip yalnızca şahını oynayabilir.');
     } else if (!afterPos.isCheckmate()) {
       tags.push('Şah');
+      notes.push(`${destName} karesinden şah çekerek rakibin yanıtını kısıtlıyor ve tempo kazanıyor.`);
     }
   }
 
@@ -98,7 +148,6 @@ function detectMotifs(ply: Ply, beforePos: Position, afterPos: Position): MotifR
       const p = afterPos.board.get(sq);
       if (!p) continue;
       if (p.role === 'king' || VALUE[p.role] >= 3) {
-        // Piyon veya daha değerli taşla eşit/yüksek taşa saldırı, ya da korumasız taşa saldırı
         const defended = !afterPos.kingAttackers(sq, opp, afterPos.board.occupied).isEmpty();
         if (p.role === 'king' || !defended || VALUE[p.role] > VALUE[movedPiece.role]) {
           targets.push({ role: p.role, sq });
@@ -112,13 +161,12 @@ function detectMotifs(ply: Ply, beforePos: Position, afterPos: Position): MotifR
     }
   }
 
-  // 5. Açmaz (Pin) ve Şiş (Skewer) — uzun menzilli taşlar (fil, kale, vezir)
+  // 5. Açmaz (Pin) — uzun menzilli taşlar (fil, kale, vezir)
   if (movedPiece && (movedPiece.role === 'bishop' || movedPiece.role === 'rook' || movedPiece.role === 'queen')) {
     const oppKing = afterPos.board.kingOf(opp);
     if (oppKing !== undefined) {
       const line = ray(ply.move.to, oppKing);
       if (!line.isEmpty()) {
-        // Bu taş o doğrultuda hareket edebiliyor mu?
         const emptyAtt = attacks(movedPiece, ply.move.to, afterPos.board.occupied.without(ply.move.to));
         const betweenSq = between(ply.move.to, oppKing);
         const blockers = betweenSq.intersect(afterPos.board.occupied);
@@ -134,33 +182,145 @@ function detectMotifs(ply: Ply, beforePos: Position, afterPos: Position): MotifR
     }
   }
 
-  // 6. Merkez kontrolü / Gelişim / Kale açık dikeye
+  // 6. Merkez kontrolü / Gelişim / Kale açık dikeye / Geçer piyon / Taş aktivitesi
   if (!castle && movedPiece) {
-    if (CENTER.has(destName) && ply.moveNumber <= 12) {
+    // Taş alma ve sadeleştirme
+    if (captured) {
+      if (!tags.includes('Çatal') && !tags.includes('Terfi')) tags.push('Taş alma');
+      const matDiff =
+        materialOf(pieceCounts(beforePos, me)) - materialOf(pieceCounts(beforePos, opp));
+      if (captured.role === movedPiece.role && matDiff >= 2) {
+        notes.push(`Materyal üstünlüğü varken ${ROLE_TR[captured.role]} değişimiyle pozisyonu sadeleştiriyor.`);
+      } else if (VALUE[captured.role] > VALUE[movedPiece.role]) {
+        notes.push(`${destName} karesindeki daha değerli ${ROLE_TR_ACC[captured.role]} alarak materyal kazanıyor.`);
+      } else {
+        notes.push(`${destName} karesindeki rakip ${ROLE_TR_ACC[captured.role]} alarak tahtadaki baskıyı azaltıyor.`);
+      }
+    }
+
+    // Tehdit altından kaçma
+    const wasAttacked = !beforePos.kingAttackers(ply.move.from, opp, beforePos.board.occupied).isEmpty();
+    const wasDefended = !beforePos.kingAttackers(ply.move.from, me, beforePos.board.occupied).isEmpty();
+    const nowAttacked = !afterPos.kingAttackers(ply.move.to, opp, afterPos.board.occupied).isEmpty();
+    if (wasAttacked && !nowAttacked && movedPiece.role !== 'king' && !captured && VALUE[movedPiece.role] >= 3) {
+      if (!wasDefended || !tags.includes('Savunma')) {
+        notes.push(`${fromName} karesinde baskı altındaki ${ROLE_TR_ACC[movedPiece.role]} güvenli ${destName} karesine çekiyor.`);
+      }
+    }
+
+    // Merkez kontrolü
+    if (CENTER.has(destName)) {
       tags.push('Merkez');
-      if (!captured) notes.push(`Merkez karesi (${destName}) üzerinde kontrol güçleniyor.`);
+      if (!captured && !notes.length) {
+        notes.push(`${ROLE_TR_CAP[movedPiece.role]} ile merkez karesi (${destName}) üzerinde kontrol güçleniyor.`);
+      }
     }
+
+    // Gelişim
     const startRank = me === 'white' ? 0 : 7;
-    if ((movedPiece.role === 'knight' || movedPiece.role === 'bishop') && squareRank(ply.move.from) === startRank && ply.moveNumber <= 12) {
+    if ((movedPiece.role === 'knight' || movedPiece.role === 'bishop') && squareRank(ply.move.from) === startRank && ply.moveNumber <= 14) {
       tags.push('Gelişim');
+      if (!captured && !notes.length) {
+        notes.push(`${ROLE_TR_CAP[movedPiece.role]} başlangıç karesinden çıkarak oyuna dahil oluyor (${fromName}→${destName}).`);
+      }
     }
+
+    // Açık / yarı açık dikey
     if (movedPiece.role === 'rook') {
       const file = squareFile(ply.move.to);
-      let pawnsOnFile = 0;
+      let myPawns = 0;
+      let oppPawns = 0;
       for (let r = 0; r < 8; r++) {
         const p = afterPos.board.get(r * 8 + file);
-        if (p?.role === 'pawn') pawnsOnFile++;
+        if (p?.role === 'pawn') {
+          if (p.color === me) myPawns++;
+          else oppPawns++;
+        }
       }
-      if (pawnsOnFile === 0 && !tags.includes('Açmaz')) {
+      if (myPawns === 0 && oppPawns === 0 && !tags.includes('Açmaz')) {
         tags.push('Açık dikey');
-        notes.push(`Kale açık ${destName[0]} dikeyine yerleşti.`);
+        notes.push(`Kale açık ${destName[0]} dikeyine yerleşerek baskı ve hareket alanı kazanıyor.`);
+      } else if (myPawns === 0 && oppPawns > 0 && !tags.includes('Açmaz')) {
+        tags.push('Yarı açık dikey');
+        notes.push(`Kale yarı açık ${destName[0]} dikeyinden rakibin piyonlarına baskı kuruyor.`);
       }
     }
-  }
 
-  // 7. Taş alma notu
-  if (captured && !tags.includes('Çatal') && !tags.includes('Terfi')) {
-    tags.push('Taş alma');
+    // Geçer piyon ilerletme
+    if (movedPiece.role === 'pawn' && isPassedPawn(afterPos, ply.move.to, me)) {
+      tags.push('Geçer piyon');
+      notes.push(`${destName} karesindeki geçer piyonu terfiye bir adım daha yaklaştırarak rakibi savunmaya zorluyor.`);
+    }
+
+    // Oyun sonunda şahı merkezileştirme
+    if (movedPiece.role === 'king' && endgame && !beforePos.isCheck()) {
+      const distCenter = (sq: Square) => Math.abs(squareFile(sq) - 3.5) + Math.abs(squareRank(sq) - 3.5);
+      if (distCenter(ply.move.to) < distCenter(ply.move.from)) {
+        tags.push('Şah aktivitesi');
+        notes.push(`Oyun sonunda şahı merkeze yaklaştırarak (${fromName}→${destName}) aktif hale getiriyor.`);
+      }
+    }
+
+    // Yeni taş tehdidi oluşturma
+    if (!tags.includes('Çatal') && movedPiece.role !== 'king') {
+      const newAtt = attacks(movedPiece, ply.move.to, afterPos.board.occupied).intersect(afterPos.board[opp]);
+      let bestTarget: { role: Role; sq: Square } | null = null;
+      for (const sq of newAtt) {
+        const p = afterPos.board.get(sq);
+        if (!p || p.role === 'king') continue;
+        const defended = !afterPos.kingAttackers(sq, opp, afterPos.board.occupied).isEmpty();
+        if (VALUE[p.role] > VALUE[movedPiece.role] || (!defended && VALUE[p.role] >= 3)) {
+          if (!bestTarget || VALUE[p.role] > VALUE[bestTarget.role]) bestTarget = { role: p.role, sq };
+        }
+      }
+      if (bestTarget) {
+        if (!tags.includes('Tehdit')) tags.push('Tehdit');
+        notes.push(`${makeSquare(bestTarget.sq)} karesindeki rakip ${ROLE_TR_ACC[bestTarget.role]} hedef alarak inisiyatif kuruyor.`);
+      }
+    }
+
+    // Dost taş koruma (profilaksi / destek)
+    if (!notes.length && movedPiece.role !== 'king') {
+      const defendedNow = attacks(movedPiece, ply.move.to, afterPos.board.occupied).intersect(afterPos.board[me]);
+      for (const sq of defendedNow) {
+        const ally = afterPos.board.get(sq);
+        if (!ally || ally.role === 'king') continue;
+        const attackedByOpp = !afterPos.kingAttackers(sq, opp, afterPos.board.occupied).isEmpty();
+        if (attackedByOpp) {
+          tags.push('Destek');
+          notes.push(`Rakibin baskı yaptığı ${makeSquare(sq)} karesindeki ${ROLE_TR_ACC[ally.role]} destekleyip sağlamlaştırıyor.`);
+          break;
+        }
+      }
+    }
+
+    // Taş hareket kabiliyeti (mobilite) artışı
+    if (!notes.length && movedPiece.role !== 'pawn' && movedPiece.role !== 'king') {
+      const mobBefore = attacks(movedPiece, ply.move.from, beforePos.board.occupied).without(ply.move.to).size();
+      const mobAfter = attacks(movedPiece, ply.move.to, afterPos.board.occupied).size();
+      if (mobAfter >= mobBefore + 2) {
+        tags.push('Aktivite');
+        notes.push(`${ROLE_TR_CAP[movedPiece.role]} ${fromName} karesinden ${destName} karesine geçerek etki alanını ${mobBefore} kareden ${mobAfter} kareye çıkarıyor.`);
+      } else if (EXT_CENTER.has(destName)) {
+        notes.push(`${ROLE_TR_CAP[movedPiece.role]} merkez çevresindeki ${destName} karesine yerleşerek taş koordinasyonunu güçlendiriyor.`);
+      }
+    }
+
+    // Piyon alan / yapı hamlesi
+    if (!notes.length && movedPiece.role === 'pawn') {
+      const rank = squareRank(ply.move.to);
+      const advanced = me === 'white' ? rank >= 3 : rank <= 4;
+      notes.push(
+        advanced
+          ? `${destName} piyon sürüşüyle alan kazanıyor ve rakip taşların manevra alanını daraltıyor.`
+          : `Piyon yapısını ${destName} hamlesiyle sağlamlaştırıp taşlara yeni çıkış yolları açıyor.`,
+      );
+    }
+
+    // Hâlâ özel bir not yoksa genel ama bilgilendirici hareket açıklaması
+    if (!notes.length) {
+      notes.push(`${ROLE_TR_CAP[movedPiece.role]} ${fromName}→${destName} hamlesiyle taşların pozisyonel dengesini ve koordinasyonunu koruyor.`);
+    }
   }
 
   return { tags, notes };
@@ -255,7 +415,14 @@ export function explainPly(
       );
     } else if (mateAfter === undefined) {
       tags.push('Pozisyonel kayıp');
-      sentences.push('Doğrudan taş kaybı yok ancak rakibe inisiyatif ve daha aktif taş oyunu veriliyor.');
+      const moved = beforePos.board.get(ply.move.from);
+      const fromSq = makeSquare(ply.move.from);
+      const toSq = makeSquare(ply.move.to);
+      sentences.push(
+        moved
+          ? `${ROLE_TR_CAP[moved.role]} ${fromSq}→${toSq} hamlesi doğrudan taş kaybetmese de rakibe daha aktif oyun ve inisiyatif veriyor.`
+          : 'Doğrudan taş kaybı yok ancak rakibe inisiyatif ve daha aktif taş oyunu veriliyor.',
+      );
     }
 
     // Süre baskısı
@@ -281,19 +448,28 @@ export function explainPly(
     // İyi / Mükemmel / En iyi / Çok iyi / Harika / Zorunlu hamleler
     tags.push(...motifs.tags);
 
+    const second = before.lines[1];
+    const gap = second ? Math.round(ev.winBefore - forColor(winPct(second.score), me)) : 0;
+
     if (ev.cls === 'brilliant') {
       tags.unshift('Taş fedası');
       sentences.push('Harika bir feda! Taş bırakmasına rağmen pozisyonda belirleyici üstünlük sağlıyor.');
     } else if (ev.cls === 'forced') {
-      sentences.push('Pozisyondaki tek yasal hamle buydu.');
+      sentences.push('Pozisyondaki tek yasal hamle buydu; başka bir seçenek bulunmuyordu.');
     } else if (ev.cls === 'great') {
-      const second = before.lines[1];
-      const gap = second ? Math.round(ev.winBefore - forColor(winPct(second.score), me)) : 0;
-      sentences.push(
-        `Kritik ve çok güçlü bir hamle: ikinci en iyi seçenek kazanma şansını %${gap} düşürüyordu.`,
-      );
+      sentences.push(`Kritik ve çok güçlü bir hamle: ikinci en iyi seçenek kazanma şansını %${gap} düşürüyordu.`);
     } else if (ev.cls === 'best') {
-      sentences.push('Motorun bu pozisyondaki birinci tercihi.');
+      if (second && gap >= 3) {
+        const altSteps = playLine(ply.fenBefore, second.pv, 1);
+        const altSan = altSteps[0] ? figurine(altSteps[0].san) : undefined;
+        sentences.push(
+          altSan
+            ? `Pozisyondaki en güçlü devam; bir sonraki seçenek olan ${altSan} kazanma şansını yaklaşık %${gap} düşürüyordu.`
+            : `Pozisyondaki en güçlü devam; diğer seçeneklere göre %${gap} daha avantajlı.`,
+        );
+      } else {
+        sentences.push('Pozisyondaki en güçlü hamle; mevcut dengeyi ve taş uyumunu en iyi biçimde koruyor.');
+      }
     } else if (ev.cls === 'excellent') {
       sentences.push(
         bestSan && !ev.isBest
@@ -308,7 +484,7 @@ export function explainPly(
       );
     }
 
-    // Motif notlarını ekle
+    // Motif ve pozisyonel "neden" notlarını ekle
     for (const note of motifs.notes.slice(0, 2)) sentences.push(note);
 
     // Mat veya materyal kazancı
@@ -324,6 +500,9 @@ export function explainPly(
 
     if (replySteps.length) chains.push({ title: 'Beklenen devam', fromFen: ply.fen, steps: replySteps, tone: 'good' });
   }
+
+  // Kullanılmayan ROLE_TR_GEN uyarısını önlemek adına basit referans
+  void ROLE_TR_GEN;
 
   return { headline: `${san} · ${info.label}`, tags: [...new Set(tags)].slice(0, 4), sentences, chains };
 }

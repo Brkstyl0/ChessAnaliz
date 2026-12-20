@@ -8,6 +8,7 @@ import {
 } from '../analysis/review';
 import type { LoadedGame } from '../lib/game';
 import { figurine } from '../lib/chess';
+import { describeMoveShort } from '../analysis/explain';
 
 const PHASE_TR: Record<GamePhase, string> = {
   opening: 'Açılış',
@@ -137,17 +138,22 @@ export function StatsPanel({
           <div className="tp-list">
             {stats.turningPoints.map(({ ply, ev }) => {
               const info = CLASS_INFO[ev.cls];
+              const detail = describeMoveShort(ply);
               return (
-                <button key={ply.index} className="tp-row" onClick={() => onJump(ply.index)}>
+                <button key={ply.index} className="tp-row" onClick={() => onJump(ply.index)} title={`${info.label} · ${detail}`}>
                   <span className="mv-badge" style={{ background: info.color }}>
                     {info.symbol}
                   </span>
-                  <span className="tp-move">
-                    {ply.moveNumber}
-                    {ply.color === 'white' ? '.' : '…'} {figurine(ply.san)}
+                  <span className={`side-dot tp-dot ${ply.color === 'white' ? 'w' : 'b'}`} aria-hidden="true" />
+                  <span className="tp-main">
+                    <span className="tp-move">
+                      {ply.moveNumber}
+                      {ply.color === 'white' ? '.' : '…'} {figurine(ply.san)}
+                    </span>
+                    <span className="tp-detail muted small">{detail}</span>
                   </span>
                   <span className="spacer" />
-                  <span className="muted small">↓%{Math.round(ev.drop)}</span>
+                  <span className="tp-drop">↓%{Math.round(ev.drop)}</span>
                 </button>
               );
             })}

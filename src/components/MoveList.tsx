@@ -41,6 +41,7 @@ export function MoveList({
     return (
       <button
         className={`mv ${cur === p.index ? 'active' : ''}`}
+        aria-current={cur === p.index ? 'true' : undefined}
         onClick={() => onSelect(p.index)}
         title={info ? `${info.label}${e && e.drop >= 1 ? ` (↓%${Math.round(e.drop)})` : ''}` : undefined}
       >

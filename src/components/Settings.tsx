@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { DEPTHS, updateSettings, useSettings, type DepthLevel, type Theme } from '../lib/settings';
 import { multiThreaded } from '../engine/engine';
+import { IconSettings } from './Icons';
 
 const THEMES: { id: Theme; label: string }[] = [
   { id: 'system', label: 'Sistem' },
@@ -11,10 +12,25 @@ const THEMES: { id: Theme; label: string }[] = [
 export function SettingsButton() {
   const [open, setOpen] = useState(false);
   const s = useSettings();
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    addEventListener('keydown', onKey);
+    return () => removeEventListener('keydown', onKey);
+  }, [open]);
   return (
     <div className="settings">
-      <button className="icon-btn" onClick={() => setOpen((o) => !o)} aria-label="Ayarlar" title="Ayarlar">
-        ⚙
+      <button
+        className="icon-btn"
+        onClick={() => setOpen((o) => !o)}
+        aria-label="Ayarlar"
+        aria-expanded={open}
+        aria-haspopup="true"
+        title="Ayarlar"
+      >
+        <IconSettings size={17} />
       </button>
       {open && (
         <>

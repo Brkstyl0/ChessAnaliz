@@ -18,7 +18,13 @@ export function HomePage() {
           go(name);
         }}
       >
-        <input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="Chess.com kullanıcı adı" />
+        <input
+          autoFocus
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          placeholder="Chess.com kullanıcı adı"
+          aria-label="Chess.com kullanıcı adı"
+        />
         <button type="submit" className="primary">
           Oyunları getir
         </button>

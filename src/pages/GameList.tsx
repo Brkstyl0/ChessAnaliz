@@ -431,7 +431,7 @@ export function GameListPage({ user, year, month }: { user: string; year?: numbe
             <section className="profile-section">
               <div className="section-head">
                 <h3>Maç Geçmişi ({shown.length})</h3>
-                {(openingFilter || squareFilter) && (
+                {(openingFilter || squareFilter || filter !== 'all' || search.trim()) && (
                   <div className="active-filters">
                     {openingFilter && (
                       <button className="chip on" onClick={() => setOpeningFilter(null)}>
@@ -443,6 +443,17 @@ export function GameListPage({ user, year, month }: { user: string; year?: numbe
                         Kare filtresi ✕
                       </button>
                     )}
+                    <button
+                      className="link"
+                      onClick={() => {
+                        setFilter('all');
+                        setSearch('');
+                        setOpeningFilter(null);
+                        setSquareFilter(null);
+                      }}
+                    >
+                      Tümünü temizle
+                    </button>
                   </div>
                 )}
               </div>
@@ -500,6 +511,10 @@ export function GameListPage({ user, year, month }: { user: string; year?: numbe
                           {opp.username} <span className="muted">({opp.rating})</span>
                         </span>
                         <span className="muted small opp-opening">{op.name}</span>
+                        <span className="muted small opp-meta-mobile">
+                          {CLASS_TR[g.time_class] ?? g.time_class} · {tcLabel(g.time_control)}
+                          {acc !== undefined ? ` · %${acc.toFixed(1)}` : ''}
+                        </span>
                       </div>
                       <span className="meta">
                         {CLASS_ICON[g.time_class] ?? ''} {CLASS_TR[g.time_class] ?? g.time_class} · {tcLabel(g.time_control)}
