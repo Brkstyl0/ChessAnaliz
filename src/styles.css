@@ -238,19 +238,22 @@ button:focus-visible, a:focus-visible, input:focus-visible, [tabindex]:focus-vis
   display: inline-flex; align-items: center; gap: 5px; font-size: 12.5px;
   background: var(--surface-alt); border: 1px solid var(--line); border-radius: 999px; padding: 2px 10px;
 }
+.role-pill {
+  font-size: 11px; font-weight: 700; color: var(--role-color);
+  background: color-mix(in srgb, var(--role-color) 12%, var(--surface));
+  border: 1px solid color-mix(in srgb, var(--role-color) 32%, transparent);
+  border-radius: 999px; padding: 2px 9px; line-height: 1.4;
+  transition: filter 0.15s;
+}
+.role-pill:hover { filter: brightness(0.96); }
 .profile-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .analyze-profile-btn {
-  display: inline-flex; align-items: center; gap: 7px; border: 1px solid var(--accent-border);
-  background: var(--accent-soft); color: var(--text); border-radius: 999px;
-  padding: 6px 12px; font-size: 13px; font-weight: 600;
-  transition: border-color 0.15s, transform 0.1s, background 0.15s;
+  display: inline-flex; align-items: center; gap: 7px; border: none;
+  background: var(--accent); color: #fff; border-radius: 8px;
+  padding: 8px 14px; font-size: 13px; font-weight: 600;
+  transition: filter 0.15s, transform 0.1s;
 }
-.analyze-profile-btn:hover { border-color: var(--accent); background: var(--accent-bg); transform: translateY(-1px); }
-.apb-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
-.apb-role {
-  font-size: 11px; font-weight: 700; color: var(--accent); background: var(--surface);
-  border: 1px solid var(--line); border-radius: 999px; padding: 1px 7px;
-}
+.analyze-profile-btn:hover { filter: brightness(1.08); transform: translateY(-1px); }
 
 .pa-modal {
   width: min(600px, 95vw); max-height: 86vh; display: flex; flex-direction: column;
@@ -398,23 +401,24 @@ button:focus-visible, a:focus-visible, input:focus-visible, [tabindex]:focus-vis
 .section-head h3 { margin: 0; font-size: 15.5px; font-weight: 650; letter-spacing: -0.01em; }
 .small-seg button { padding: 4px 10px; font-size: 12.5px; }
 
-/* Son 10 maç kazanma oranı kartları */
-.winrate-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; }
+/* Son 10 maç kazanma oranı kartları (kompakt) */
+.winrate-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 8px; }
 .winrate-card {
-  text-align: left; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
-  padding: 12px 14px; display: flex; flex-direction: column; gap: 6px; transition: border-color 0.15s, background 0.15s;
+  text-align: left; background: var(--surface); border: 1px solid var(--line); border-radius: 10px;
+  padding: 10px 12px 9px; display: flex; flex-direction: column; gap: 7px;
+  transition: border-color 0.15s, background 0.15s;
 }
 .winrate-card:hover { border-color: var(--line-hover); }
 .winrate-card.on { border-color: var(--accent); background: var(--accent-soft); }
-.winrate-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
-.winrate-cls { font-size: 13.5px; font-weight: 600; display: inline-flex; align-items: center; gap: 5px; }
-.winrate-val { font-size: 24px; font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
-.wdl-bar { display: flex; height: 6px; border-radius: 999px; overflow: hidden; background: var(--surface-alt); }
+.winrate-row { display: flex; align-items: center; gap: 8px; }
+.winrate-cls { font-size: 13.5px; font-weight: 600; display: inline-flex; align-items: center; gap: 5px; flex: none; }
+.winrate-meta { margin-left: auto; font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.winrate-val { font-size: 15px; font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; min-width: 38px; text-align: right; }
+.wdl-bar { display: flex; height: 4px; border-radius: 999px; overflow: hidden; background: var(--surface-alt); }
 .wdl-bar.mini { height: 4px; flex: 1; }
 .wdl-w { background: var(--win); }
 .wdl-d { background: var(--draw); }
 .wdl-l { background: var(--loss); }
-.winrate-sub { display: flex; gap: 10px; font-variant-numeric: tabular-nums; }
 .form-summary { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .form-dots { display: inline-flex; align-items: center; gap: 4px; }
 .form-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }

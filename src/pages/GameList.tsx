@@ -21,6 +21,7 @@ import {
 import { navigate } from '../App';
 import { analyzeProfileGames } from '../analysis/profile';
 import { ProfileAnalysisModal } from '../components/ProfileAnalysisModal';
+import { IconChart } from '../components/Icons';
 
 const MONTHS_TR = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
 const CLASS_TR: Record<string, string> = { bullet: 'Bullet', blitz: 'Blitz', rapid: 'Rapid', daily: 'Günlük' };
@@ -328,6 +329,17 @@ export function GameListPage({ user, year, month }: { user: string; year?: numbe
               {profile?.title && <span className="gm-badge">{profile.title}</span>}
               <h2>{profile?.username ?? user}</h2>
               {profile?.name && <span className="muted small">· {profile.name}</span>}
+              {profileReport && (
+                <button
+                  type="button"
+                  className="role-pill"
+                  style={{ '--role-color': profileReport.archetype.color } as React.CSSProperties}
+                  onClick={() => setAnalysisOpen(true)}
+                  title={`${profileReport.archetype.subtitle} — Profil analizini aç`}
+                >
+                  {profileReport.archetype.title}
+                </button>
+              )}
             </div>
             {ratings.length > 0 && (
               <div className="profile-ratings">
@@ -351,9 +363,8 @@ export function GameListPage({ user, year, month }: { user: string; year?: numbe
                 className="analyze-profile-btn"
                 onClick={() => setAnalysisOpen(true)}
               >
-                <span className="apb-dot" style={{ background: profileReport.archetype.color }} aria-hidden="true" />
-                Profilimi Analiz Et
-                <span className="apb-role">{profileReport.archetype.title}</span>
+                <IconChart size={15} />
+                Profil Analizi
               </button>
             )}
             <div className="month-nav">
@@ -423,25 +434,22 @@ export function GameListPage({ user, year, month }: { user: string; year?: numbe
                       key={cls}
                       className={`winrate-card ${active ? 'on' : ''}`}
                       onClick={() => setFilter(active ? 'all' : cls)}
-                      title={`${CLASS_TR[cls] ?? cls} maçlarını filtrele`}
+                      title={`${CLASS_TR[cls] ?? cls} — Son ${stats.total} maç: ${stats.wins}G · ${stats.draws}B · ${stats.losses}M (%${stats.winRate})`}
                     >
-                      <div className="winrate-top">
+                      <div className="winrate-row">
                         <span className="winrate-cls">
                           <span>{CLASS_ICON[cls] ?? '♟'}</span>
                           {CLASS_TR[cls] ?? cls}
                         </span>
-                        <span className="muted small">Son {stats.total} maç</span>
+                        <span className="winrate-meta muted small">
+                          {stats.wins}G {stats.draws}B {stats.losses}M
+                        </span>
+                        <strong className="winrate-val">%{stats.winRate}</strong>
                       </div>
-                      <div className="winrate-val">%{stats.winRate}</div>
                       <div className="wdl-bar" aria-hidden="true">
                         {wPct > 0 && <span className="wdl-w" style={{ width: `${wPct}%` }} />}
                         {dPct > 0 && <span className="wdl-d" style={{ width: `${dPct}%` }} />}
                         {lPct > 0 && <span className="wdl-l" style={{ width: `${lPct}%` }} />}
-                      </div>
-                      <div className="winrate-sub muted small">
-                        <span>{stats.wins}G</span>
-                        <span>{stats.draws}B</span>
-                        <span>{stats.losses}M</span>
                       </div>
                     </button>
                   );
