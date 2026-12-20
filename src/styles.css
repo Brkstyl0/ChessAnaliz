@@ -349,8 +349,8 @@ button:focus-visible, a:focus-visible, input:focus-visible, [tabindex]:focus-vis
   width: 10px; height: 40px; background: var(--line); border-radius: 999px;
   display: flex; align-items: flex-end; overflow: hidden;
 }
-.pa-hour-fill { width: 100%; background: var(--accent); border-radius: 999px; }
-.pa-hour-val { font-variant-numeric: tabular-nums; font-size: 12.5px; }
+.pa-hour-fill { width: 100%; background: var(--accent); border-radius: 999px; transition: height 0.25s ease; }
+.pa-hour-val { font-variant-numeric: tabular-nums; font-size: 13px; }
 
 .pa-split { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .pa-method-card {

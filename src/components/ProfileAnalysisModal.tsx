@@ -33,7 +33,6 @@ export function ProfileAnalysisModal({
 
   const { archetype } = report;
   const maxTrait = Math.max(...report.traits.map((x) => x.value));
-  const maxHour = Math.max(1, ...report.hourBuckets.map((h) => h.total));
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
@@ -210,16 +209,25 @@ export function ProfileAnalysisModal({
 
               {/* Saat Dilimi */}
               <div className="pa-section">
-                <div className="pa-section-title">Saat Dilimi</div>
+                <div className="pa-section-title">Saat Dilimi · Kazanma oranı</div>
                 <div className="pa-hours">
                   {report.hourBuckets.map((h) => (
-                    <div key={h.key} className={`pa-hour ${report.bestHour?.key === h.key ? 'best' : ''}`}>
+                    <div
+                      key={h.key}
+                      className={`pa-hour ${report.bestHour?.key === h.key ? 'best' : ''}`}
+                      title={h.total ? `${h.label}: ${h.wins}/${h.total} galibiyet (%${h.winRate})` : `${h.label}: maç yok`}
+                    >
                       <span className="pa-hour-label">{h.label.split(' ')[0]}</span>
                       <div className="pa-hour-track">
-                        <div className="pa-hour-fill" style={{ height: `${Math.round((h.total / maxHour) * 100)}%` }} />
+                        <div
+                          className="pa-hour-fill"
+                          style={{ height: h.total ? `${Math.max(4, h.winRate)}%` : '0%' }}
+                        />
                       </div>
                       <strong className="pa-hour-val">{h.total ? `%${h.winRate}` : '—'}</strong>
-                      <span className="muted small">{h.total}</span>
+                      <span className="muted small">
+                        {h.total ? `${h.total} maç · ${h.wins}G` : '0 maç'}
+                      </span>
                     </div>
                   ))}
                 </div>
