@@ -1,3 +1,4 @@
+import { MoveBadge } from './MoveBadge';
 import type { Color } from 'chessops/types';
 import {
   CLASS_INFO,
@@ -65,9 +66,7 @@ export function StatsPanel({
               <div className="stat-row" key={cls}>
                 <span className="stat-num">{w}</span>
                 <span className="stat-cls">
-                  <span className="mv-badge" style={{ background: info.color }}>
-                    {info.symbol}
-                  </span>
+                  <MoveBadge cls={cls}/>
                   {info.label}
                 </span>
                 <span className="stat-num right">{b}</span>
@@ -141,9 +140,7 @@ export function StatsPanel({
               const detail = describeMoveShort(ply);
               return (
                 <button key={ply.index} className="tp-row" onClick={() => onJump(ply.index)} title={`${info.label} · ${detail}`}>
-                  <span className="mv-badge" style={{ background: info.color }}>
-                    {info.symbol}
-                  </span>
+                  <MoveBadge cls={ev.cls}/>
                   <span className={`side-dot tp-dot ${ply.color === 'white' ? 'w' : 'b'}`} aria-hidden="true" />
                   <span className="tp-main">
                     <span className="tp-move">

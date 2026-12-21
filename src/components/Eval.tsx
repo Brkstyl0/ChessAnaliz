@@ -1,3 +1,4 @@
+import { MoveBadge } from './MoveBadge';
 import { useLayoutEffect, useRef, useState } from 'react';
 import type { Color } from 'chessops/types';
 import { CLASS_INFO, formatScore, type MoveClass, type Score } from '../analysis/review';
@@ -122,9 +123,7 @@ export function EvalGraph({
           }}
         >
           {hoverMark && (
-            <span className="mv-badge" style={{ background: CLASS_INFO[hoverMark.cls].color }}>
-              {CLASS_INFO[hoverMark.cls].symbol}
-            </span>
+            <MoveBadge cls={hoverMark.cls}/>
           )}
           <span>{hoverLabel}</span>
           {hoverScore && <strong>{hoverScore}</strong>}

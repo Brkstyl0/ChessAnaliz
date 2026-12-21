@@ -12,6 +12,7 @@ export interface AnalyzeOpts {
   movetime?: number;
   multipv: number;
   chess960: boolean;
+  searchMoves?: string[];
   onUpdate?: (lines: RawLine[]) => void;
   /** Sıradaki istek başlamadan önce eskidiyse atlanır. */
   isStale?: () => boolean;
@@ -46,7 +47,7 @@ function parseInfo(line: string): RawLine | null {
       }
       case 'pv': {
         const pv = t.slice(i + 1).filter(Boolean);
-        return pv.length ? { depth, multipv, cp, mate, pv } : null;
+        return pv.length && (cp !== undefined || mate !== undefined) ? { depth, multipv, cp, mate, pv } : null;
       }
     }
   }
@@ -140,24 +141,30 @@ export class Engine {
       if (changed) await this.isReady();
       if (o.isStale?.()) return [];
 
-      const lines = new Map<number, RawLine>();
-      const sorted = () => [...lines.values()].sort((a, b) => a.multipv - b.multipv);
+      let complete: RawLine[] = [];
+      let current: RawLine[] = [];
       const onInfo = (l: string) => {
         if (!l.startsWith('info ') || !l.includes(' pv ')) return;
         const r = parseInfo(l);
         if (!r) return;
-        lines.set(r.multipv, r);
-        if (r.depth >= 6 && (r.multipv === lines.size || r.multipv === o.multipv)) o.onUpdate?.(sorted());
+        if (r.multipv === 1) current = [r];
+        else if (current[0]?.depth === r.depth && r.multipv === current.length + 1 &&
+                 !current.some(line => line.pv[0] === r.pv[0])) current.push(r);
+        else return;
+        if (current.length === o.multipv) {
+          complete = current.slice();
+          if (r.depth >= 6) o.onUpdate?.(complete);
+        }
       };
       this.handlers.add(onInfo);
       const done = this.waitFor((l) => l.startsWith('bestmove'));
       this.busy = true;
       this.send(`position fen ${fen}`);
-      this.send(`go depth ${o.depth}${o.movetime ? ` movetime ${o.movetime}` : ''}`);
+      this.send(`go depth ${o.depth}${o.movetime ? ` movetime ${o.movetime}` : ''}${o.searchMoves?.length ? ` searchmoves ${o.searchMoves.join(' ')}` : ''}`);
       await done;
       this.busy = false;
       this.handlers.delete(onInfo);
-      return sorted();
+      return complete.length ? complete : current;
     });
   }
 }
@@ -200,8 +207,10 @@ export class EnginePool {
 }
 
 const cores = typeof navigator !== 'undefined' ? navigator.hardwareConcurrency || 4 : 4;
-const poolSize = Math.max(2, Math.min(4, Math.floor(cores / 2) || 2));
-const liveThreads = Math.max(1, Math.min(4, cores - 1));
+const smallDevice = cores <= 4 || (typeof navigator !== 'undefined' &&
+  ((navigator as Navigator & { deviceMemory?: number }).deviceMemory ?? 8) <= 4);
+const poolSize = smallDevice ? 1 : Math.min(4, Math.floor(cores / 2));
+const liveThreads = smallDevice ? 1 : Math.min(4, cores - poolSize - 1);
 
 let reviewPool: EnginePool | null = null;
 let liveEngine: Engine | null = null;
@@ -209,4 +218,4 @@ let liveEngine: Engine | null = null;
 /** Tüm oyunu paralel inceleyen motor havuzu. */
 export const getReviewPool = () => (reviewPool ??= new EnginePool(poolSize));
 /** Kullanıcının gezdiği/denediği pozisyonları canlı analiz eden hızlı motor. */
-export const getLiveEngine = () => (liveEngine ??= new Engine(liveThreads, 128, false));
+export const getLiveEngine = () => (liveEngine ??= new Engine(liveThreads, smallDevice ? 32 : 96, false));

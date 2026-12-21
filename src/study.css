@@ -1,0 +1,360 @@
+:root {
+  --muted: #62665e;
+  --action-bg: #34664c;
+  --space: clamp(16px, 3vw, 26px);
+}
+:root[data-theme='dark'] {
+  --muted: #b2b8ae;
+  --action-bg: #386849;
+}
+.home {
+  width: min(620px, 92vw);
+  padding: 8vh 0 14vh;
+}
+.home h1 {
+  font-size: clamp(30px, 5vw, 42px);
+  line-height: 1.16;
+  letter-spacing: -0.04em;
+  text-wrap: balance;
+}
+.home p {
+  line-height: 1.6;
+  font-size: 16px;
+}
+.entry,
+.quick {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.entry {
+  background: var(--surface);
+  border: 1px solid var(--line-hover);
+  padding: 6px;
+  border-radius: 16px;
+  box-shadow: 0 6px 18px #16271808;
+}
+.entry:focus-within {
+  border-color: var(--accent);
+}
+.entry input,
+.entry select,
+.study-page select,
+textarea {
+  min-width: 0;
+  color: var(--text);
+  background: var(--surface);
+  border: 0;
+  font: inherit;
+  font-size: 16px;
+  padding: 10px;
+  border-radius: 9px;
+}
+.entry input {
+  flex: 1;
+}
+.entry select,
+.study-page select {
+  font-size: 14px;
+  background: var(--surface-alt);
+  min-height: 44px;
+  cursor: pointer;
+}
+.entry .primary {
+  margin-left: auto;
+}
+.entry .primary,
+.action {
+  background: var(--action-bg);
+  color: white;
+  min-height: 46px;
+  font-size: 14px;
+}
+textarea {
+  border: 1px solid var(--line-hover);
+  width: 100%;
+  margin: 12px 0 6px;
+  resize: vertical;
+  line-height: 1.45;
+}
+.import-file {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  font-size: 14px;
+}
+.quick {
+  justify-content: center;
+  margin: 14px 0;
+}
+.quick .link,
+.lesson .link,
+.library-link {
+  font-size: 14px;
+  color: var(--accent);
+  font-weight: 550;
+  min-height: 44px;
+  padding: 8px;
+}
+.library-link {
+  display: block;
+  text-align: center;
+  padding: 14px;
+}
+.study-page {
+  width: min(720px, 92vw);
+  margin: 24px auto;
+  padding-bottom: 50px;
+}
+.study-page h1 {
+  letter-spacing: -0.04em;
+  font-size: 30px;
+}
+.study-page .quick,
+.study-tools .quick {
+  justify-content: flex-start;
+}
+.shelf {
+  display: grid;
+  gap: 8px;
+  margin: 16px 0;
+  text-align: left;
+}
+.shelf:empty,
+.shelf > * + .empty-shelf {
+  display: none;
+}
+.shelf > a,
+.shelf > button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: var(--surface);
+  color: var(--text);
+  text-align: left;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 14px 18px;
+  font-size: 15px;
+  font-weight: 550;
+  gap: 12px;
+  overflow-wrap: anywhere;
+}
+.shelf button:hover,
+.shelf a:hover {
+  border-color: var(--accent);
+}
+.shelf small,
+.lesson small,
+.study-tools small {
+  display: block;
+  font-size: 13px;
+  font-weight: 450;
+  color: var(--muted);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.lesson {
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface);
+  padding: var(--space);
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.lesson h2 {
+  margin: 6px 0 12px;
+  line-height: 1.25;
+  font-size: 24px;
+  letter-spacing: -0.025em;
+}
+.lesson p {
+  margin: 8px 0 12px;
+  color: var(--text-soft);
+  font-size: 15px;
+  line-height: 1.6;
+}
+.action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 10px;
+  padding: 10px 16px;
+  font-weight: 600;
+}
+.lesson .action {
+  margin-top: 12px;
+  width: 100%;
+}
+.lesson .link {
+  width: 100%;
+}
+.lesson details,
+.study-tools {
+  border-top: 1px solid var(--line);
+  padding-top: 8px;
+  margin-top: 14px;
+}
+summary {
+  font-size: 14px;
+  cursor: pointer;
+  padding: 10px 2px;
+  color: var(--text-soft);
+  font-weight: 550;
+}
+.review-scroll {
+  min-height: 0;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+.review-scroll .card {
+  max-height: none;
+}
+.panel:has(.review-scroll) .controls {
+  margin-top: auto;
+}
+.panel .segmented button,
+.profile-nav button {
+  min-height: 38px;
+  font-size: 14px;
+}
+.study-tools {
+  margin: 8px 2px 0;
+}
+.profile-body.single {
+  display: block;
+}
+.profile-nav {
+  width: min(100%, 440px);
+}
+.single .profile-aside {
+  width: min(100%, 540px);
+  margin: auto;
+}
+.single .heatboard.mini {
+  width: min(100%, 340px);
+  margin: auto;
+}
+.study-page select {
+  margin-bottom: 16px;
+}
+.practice {
+  padding-top: 24px;
+  align-items: flex-start;
+}
+.practice .panel {
+  height: auto;
+}
+.practice .board-wrap {
+  flex: none;
+}
+.practice .segmented button {
+  overflow-wrap: anywhere;
+}
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+@media (min-width: 901px) {
+  .analysis {
+    --board: min(max(380px, calc(100vh - var(--topbar) - 162px)), calc(100vw - var(--panel) - 104px));
+  }
+  .engine-fold {
+    max-height: 26%;
+    overflow-y: auto;
+    flex: none;
+  }
+}
+@media (max-width: 900px) {
+  .review-scroll {
+    overflow: visible;
+  }
+  .review-scroll .card {
+    max-height: none;
+  }
+  .practice {
+    justify-content: flex-start;
+    align-items: center;
+    padding-top: 8px;
+  }
+  .mobile-controls {
+    gap: 2px;
+  }
+  .mobile-controls .icon-btn {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .mobile-controls .ctrl-sep {
+    display: none;
+  }
+  .graph-row {
+    display: none;
+  }
+  .board-col {
+    --board: min(calc(100vw - 68px), 520px);
+  }
+  .player {
+    max-width: 100%;
+  }
+  .panel:has(.movelist) .movelist {
+    flex: auto;
+  }
+  .chip,
+  .month-nav .icon-btn,
+  .segmented button {
+    min-height: 44px;
+  }
+  .archive-link {
+    max-width: none;
+  }
+}
+@media (max-width: 680px) {
+  .header-search,
+  .mobile-controls a {
+    display: none;
+  }
+  .entry .primary {
+    width: 100%;
+  }
+  .entry input {
+    padding: 7px;
+  }
+  .home {
+    padding: 6vh 0;
+  }
+  .home .quick {
+    gap: 0;
+  }
+  .topbar-left {
+    flex: 1;
+  }
+  .topbar-right .archive-link {
+    display: none;
+  }
+  .match-toolbar .chips {
+    row-gap: 6px;
+  }
+  .game-row .opp-opening {
+    display: none;
+  }
+}
+@media (max-width: 370px) {
+  .mobile-controls .icon-btn:first-child,
+  .mobile-controls .icon-btn:nth-child(4) {
+    display: none;
+  }
+  .profile-nav button {
+    font-size: 12px;
+  }
+  .entry select {
+    font-size: 13px;
+    padding: 6px;
+  }
+}

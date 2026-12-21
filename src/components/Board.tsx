@@ -1,3 +1,5 @@
+import { MoveBadge } from './MoveBadge';
+import type { MoveClass } from '../analysis/review';
 import { useEffect, useMemo, useRef } from 'react';
 import { Chessground } from 'chessground';
 import type { Api } from 'chessground/api';
@@ -11,6 +13,7 @@ export interface BoardProps {
   turnColor: Color;
   lastMove?: Key[];
   lastMoveColor?: string;
+  moveClass?: MoveClass;
   pulseKey?: string;
   pulseColor?: string;
   check: boolean;
@@ -118,7 +121,7 @@ export function Board(p: BoardProps) {
   useEffect(() => {
     const cg = Chessground(el.current!, {
       coordinates: true,
-      animation: { enabled: true, duration: 180 },
+      animation: { enabled: !matchMedia('(prefers-reduced-motion: reduce)').matches, duration: 180 },
       highlight: { lastMove: true, check: true },
       premovable: { enabled: false },
       movable: { free: false, showDests: true, events: { after: (o, d) => onMove.current(o, d) } },
@@ -146,6 +149,8 @@ export function Board(p: BoardProps) {
     api.current?.setAutoShapes(regularShapes);
   });
 
+  const target = p.lastMove?.[1];
+  const center = target && keyCenter(target, p.orientation);
   return (
     <div
       className={`board-stage ${p.lastMoveColor ? 'has-cls-tint' : ''}`}
@@ -156,11 +161,19 @@ export function Board(p: BoardProps) {
       }
     >
       <div ref={el} className="board" />
-      {p.pulseKey && p.pulseColor && (
+      {center && p.moveClass && (
+        <span className="board-badge" style={{
+          left: Math.min(97, center[0] / 8 + 5) + '%',
+          top: Math.max(3, center[1] / 8 - 5) + '%',
+        }}>
+          <MoveBadge cls={p.moveClass} size="100%"/>
+        </span>
+      )}
+      {center && p.pulseKey && p.pulseColor && (
         <div
           key={p.pulseKey}
           className="board-pulse"
-          style={{ '--pulse-color': p.pulseColor } as React.CSSProperties}
+          style={{ '--pulse-color': p.pulseColor, left: center[0] / 8 + '%', top: center[1] / 8 + '%' } as React.CSSProperties}
           aria-hidden="true"
         />
       )}

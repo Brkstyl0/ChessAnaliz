@@ -1,8 +1,11 @@
 import { useEffect, useState } from 'react';
+import { PracticePage } from './pages/Practice';
+import { LibraryPage } from './pages/Library';
 import { HomePage } from './pages/Home';
 import { GameListPage } from './pages/GameList';
 import { AnalysisPage } from './pages/Analysis';
 import { SettingsButton } from './components/Settings';
+import { cancelPendingSounds } from './lib/sound';
 import { IconMoon, IconSoundOff, IconSoundOn, IconSun } from './components/Icons';
 import { resolvedTheme, toggleSound, toggleTheme, useSettings } from './lib/settings';
 
@@ -25,10 +28,16 @@ export function App() {
   const parts = hash.replace(/^#\/?/, '').split('/').filter(Boolean).map(decodeURIComponent);
 
   let page: React.ReactNode;
-  if (parts[0] === 'u' && parts[1]) {
-    page = <GameListPage user={parts[1]} year={parts[2] ? +parts[2] : undefined} month={parts[3] ? +parts[3] : undefined} />;
+  if (parts[0] === 'study' && parts[1]) {
+    page = <AnalysisPage key={hash} id={parts[1]} start={Number(parts[2])||0} />;
+  } else if (parts[0] === 'train' && parts[1]) {
+    page = <PracticePage key={hash} id={parts[1]} index={Number(parts[2])} />;
+  } else if (parts[0] === 'library') {
+    page = <LibraryPage/>;
+  } else if (parts[0] === 'u' && parts[1]) {
+    page = <GameListPage key={parts[1]} user={parts[1]} year={parts[2] ? +parts[2] : undefined} month={parts[3] ? +parts[3] : undefined} />;
   } else if (parts[0] === 'g' && parts.length >= 5) {
-    page = <AnalysisPage key={parts[4]} user={parts[1]} year={+parts[2]} month={+parts[3]} id={parts[4]} />;
+    page = <AnalysisPage key={hash} user={parts[1]} year={+parts[2]} month={+parts[3]} id={parts[4]} />;
   } else {
     page = <HomePage />;
   }
@@ -52,6 +61,7 @@ export function App() {
         </div>
         <div className="topbar-right">
           {parts.length > 0 && <HeaderSearch />}
+          {parts.length>0&&parts[0]!=='library'&&<a className="back-link archive-link" href="#/library">Çalışmalarım</a>}
           <SoundToggle />
           <ThemeToggle />
           <SettingsButton />
@@ -67,7 +77,10 @@ function SoundToggle() {
   return (
     <button
       className="icon-btn"
-      onClick={toggleSound}
+      onClick={() => {
+        if (s.sound) cancelPendingSounds();
+        toggleSound();
+      }}
       aria-label={s.sound ? 'Sesleri kapat' : 'Sesleri aç'}
       title={s.sound ? 'Sesleri kapat' : 'Sesleri aç'}
     >

@@ -1,3 +1,4 @@
+import { renderCue, type Cue } from './feedback';
 // Gerçek ahşap satranç taşı ses kayıtları (public/sounds/Move.mp3 ve Capture.mp3).
 // Web Audio AudioBuffer ile sıfır gecikmeli çalar (hızlı ok tuşu geçişlerinde takılmaz).
 
@@ -87,11 +88,14 @@ function trigger(c: AudioContext, key: 'move' | 'capture', delaySec = 0, volume 
 }
 
 export function playSound(kind: SoundKind, enabled: boolean) {
+  const ticket = ++generation;
+  stopCue();
   if (!enabled) return;
   const c = getCtx();
   if (!c) return;
 
   const run = () => {
+    if (ticket !== generation) return;
     if (kind === 'capture') trigger(c, 'capture', 0, 0.55);
     else if (kind === 'castle') {
       trigger(c, 'move', 0, 0.45);
@@ -111,32 +115,37 @@ export function soundForSan(san: string): SoundKind {
   return 'move';
 }
 
-/** Hamle sınıfına göre hafif, rahatsız etmeyen mikro ses geri bildirimi. */
-export function playClassCue(cls: string, enabled: boolean) {
-  if (!enabled) return;
-  if (cls !== 'brilliant' && cls !== 'great' && cls !== 'blunder') return;
+const cueBuffers = new Map<Cue, AudioBuffer>();
+let currentCue: GainNode | undefined;
+let generation = 0;
+
+export function cancelPendingSounds() {
+  generation++;
+  stopCue();
+}
+
+export function stopCue() {
+  if (currentCue && ctx) {
+    currentCue.gain.setTargetAtTime(0, ctx.currentTime, 0.008);
+    currentCue = undefined;
+  }
+}
+
+export function playClassCue(cue: Cue) {
+  stopCue();
   const c = getCtx();
   if (!c) return;
-
-  const tone = (freq: number, delay: number, dur: number, vol: number, type: OscillatorType = 'sine') => {
-    const osc = c.createOscillator();
-    const gain = c.createGain();
-    osc.type = type;
-    osc.frequency.setValueAtTime(freq, c.currentTime + delay);
-    gain.gain.setValueAtTime(0.0001, c.currentTime + delay);
-    gain.gain.exponentialRampToValueAtTime(vol, c.currentTime + delay + 0.015);
-    gain.gain.exponentialRampToValueAtTime(0.0001, c.currentTime + delay + dur);
-    osc.connect(gain).connect(c.destination);
-    osc.start(c.currentTime + delay);
-    osc.stop(c.currentTime + delay + dur + 0.02);
-  };
-
-  if (cls === 'brilliant') {
-    tone(587.33, 0.04, 0.16, 0.06); // D5
-    tone(880, 0.12, 0.24, 0.055); // A5
-  } else if (cls === 'great') {
-    tone(523.25, 0.05, 0.14, 0.045); // C5
-  } else if (cls === 'blunder') {
-    tone(196, 0.05, 0.2, 0.06, 'triangle'); // G3 yumuşak uyarı
+  let buffer = cueBuffers.get(cue);
+  if (!buffer) {
+    const data = renderCue(cue, c.sampleRate);
+    buffer = c.createBuffer(1, data.length, c.sampleRate);
+    buffer.copyToChannel(data, 0);
+    cueBuffers.set(cue, buffer);
   }
+  const source = c.createBufferSource();
+  source.buffer = buffer;
+  currentCue = c.createGain();
+  source.connect(currentCue).connect(c.destination);
+  // Hızlı gezinirken sonraki taş sesi bu tonu başlamadan söndürür.
+  source.start(c.currentTime + 0.14);
 }

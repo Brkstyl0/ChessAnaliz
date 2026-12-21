@@ -18,6 +18,7 @@ export interface Ply {
   moveNumber: number;
   clock?: number; // saniye, hamleden sonra kalan süre
   legalCount: number;
+  book?: string;
 }
 
 export interface GamePlayer {
@@ -46,7 +47,7 @@ function legalCount(dests: Map<number, { size(): number }>) {
   return n;
 }
 
-export function loadPgn(pgn: string, id: string): LoadedGame {
+export function loadPgn(pgn: string, id: string, strict = false): LoadedGame {
   const game = parsePgn(pgn)[0];
   if (!game) throw new Error('PGN okunamadı.');
   const h = game.headers;
@@ -57,7 +58,10 @@ export function loadPgn(pgn: string, id: string): LoadedGame {
 
   for (const node of game.moves.mainline()) {
     const move = parseSan(pos, node.san);
-    if (!move || !isNormal(move)) break;
+    if (!move || !isNormal(move)) {
+      if (strict) throw new Error('Geçersiz hamle ' + node.san);
+      break;
+    }
     const fenBefore = fenOf(pos);
     const color = pos.turn;
     const moveNumber = pos.fullmoves;
@@ -89,7 +93,7 @@ export function loadPgn(pgn: string, id: string): LoadedGame {
   const rating = (v?: string) => (v && /^\d+$/.test(v) ? +v : undefined);
   return {
     id,
-    url: h.get('Link'),
+    url: /^https:\/\/(www\.)?(chess\.com|lichess\.org)\//i.test(h.get('Link') ?? '') ? h.get('Link') : undefined,
     white: { name: h.get('White') ?? 'Beyaz', rating: rating(h.get('WhiteElo')) },
     black: { name: h.get('Black') ?? 'Siyah', rating: rating(h.get('BlackElo')) },
     result: h.get('Result') ?? '*',

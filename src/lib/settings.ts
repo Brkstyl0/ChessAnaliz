@@ -7,6 +7,7 @@ export interface Settings {
   depth: DepthLevel;
   theme: Theme;
   sound: boolean;
+  cues: boolean;
 }
 
 export const DEPTHS: Record<DepthLevel, { label: string; depth: number; movetime: number }> = {
@@ -16,7 +17,7 @@ export const DEPTHS: Record<DepthLevel, { label: string; depth: number; movetime
 };
 
 const KEY = 'settings:v1';
-const defaults: Settings = { depth: 'normal', theme: 'system', sound: true };
+const defaults: Settings = { depth: 'normal', theme: 'system', sound: true, cues: true };
 
 let current: Settings = (() => {
   try {

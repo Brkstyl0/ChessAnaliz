@@ -5,7 +5,7 @@ import { opposite } from 'chessops/util';
 import type { EnginePool, RawLine } from '../engine/engine';
 import { fenKey } from '../engine/engine';
 import type { LoadedGame, Ply } from '../lib/game';
-import { pieceCounts, posFromFen, ROLES, VALUE } from '../lib/chess';
+import { materialOf, pieceCounts, playLine, posFromFen, ROLES, VALUE } from '../lib/chess';
 import { idbGet, idbSet } from '../lib/idb';
 
 export const MATE_CP = 100000;
@@ -24,6 +24,8 @@ export interface Line {
 export interface PosAnalysis {
   depth: number;
   lines: Line[]; // [0] en iyi
+  // Sadece bu oyundaki hamle için geçerli, FEN önbelleğine yazılmaz.
+  check?: { uci: string; pairs: Line[][] };
 }
 
 export function toWhite(raw: RawLine, turn: Color): Line {
@@ -37,6 +39,7 @@ export function toWhite(raw: RawLine, turn: Color): Line {
 /** Beyazın kazanma olasılığı (0–100), Lichess formülü. */
 export function winPct(s: Score | undefined): number {
   if (!s) return 50;
+  if (s.cp !== undefined && Math.abs(s.cp) >= MATE_CP) return s.cp > 0 ? 100 : 0;
   if (s.mate !== undefined) return s.mate > 0 ? 100 : s.mate < 0 ? 0 : 50;
   const cp = Math.max(-1000, Math.min(1000, s.cp ?? 0));
   return 50 + 50 * (2 / (1 + Math.exp(-0.00368208 * cp)) - 1);
@@ -83,7 +86,7 @@ export async function reviewGame(
       onPos(i, term);
       continue;
     }
-    const ck = `fen:v1:${game.chess960 ? '960:' : ''}${fenKey(fens[i])}`;
+    const ck = `fen:v2:${game.chess960 ? '960:' : ''}${fenKey(fens[i])}`;
     const hit = memFenCache.get(ck) ?? (await idbGet<PosAnalysis>(ck));
     if (hit && hit.depth >= limits.depth) {
       memFenCache.set(ck, hit);
@@ -103,7 +106,7 @@ export async function reviewGame(
       if (isCancelled() || !raw.length) return;
       const pa: PosAnalysis = { depth: raw[0].depth, lines: raw.map((r) => toWhite(r, pos.turn)) };
       results[i] = pa;
-      const ck = `fen:v1:${game.chess960 ? '960:' : ''}${fenKey(fens[i])}`;
+      const ck = `fen:v2:${game.chess960 ? '960:' : ''}${fenKey(fens[i])}`;
       memFenCache.set(ck, pa);
       void idbSet(ck, pa);
       onPos(i, pa);
@@ -113,47 +116,53 @@ export async function reviewGame(
 
   if (isCancelled()) return;
 
-  // 2. Aşama: Yalnızca oyuncunun en iyi hamleyi oynadığı kritik pozisyonlarda MultiPV=2 (Çok iyi / Harika tespiti için)
+  // Aynı kökten tekrar ara. Kayıplarda oynanan hamle ilk ikiye girmese de karşılaştır.
   const candidates: number[] = [];
-  for (let i = 0; i < game.plies.length; i++) {
-    const pa = results[i];
-    const ply = game.plies[i];
-    if (pa && pa.lines.length < 2 && ply.legalCount > 1 && pa.lines[0]?.pv[0] === ply.uci) {
-      candidates.push(i);
+  game.plies.forEach((ply, i) => {
+    const before = results[i], after = results[i + 1];
+    if (!before || !after || ply.legalCount <= 1 || ply.san.endsWith('#')) return;
+    const first = before.lines[0];
+    const chance = forColor(winPct(first.score), ply.color);
+    const loss = chance - forColor(winPct(after.lines[0].score), ply.color);
+    if (first.pv[0] !== ply.uci) {
+      if (loss > 20) candidates.push(i);
+      return;
     }
-  }
+    // Ödül koşullarını zaten karşılamayan konumlarda ikinci arama gereksiz.
+    if (ply.book || chance < 44 || chance - loss < 44 || Math.abs(loss) > 7) return;
+    if (ply.san.includes('x') && !first.score.mate && !after.lines[0].score.mate &&
+        after.lines[0].pv[0]?.slice(2, 4) !== ply.lastMove[1]) return;
+    candidates.push(i);
+  });
 
-  await pool.runAll(
-    candidates,
-    async (engine, i) => {
-      if (isCancelled()) return;
-      const pos = posFromFen(fens[i]);
-      const raw = await engine.analyze(fens[i], {
-        depth: Math.max(12, limits.depth - 2),
-        movetime: Math.min(600, limits.movetime),
-        multipv: 2,
-        chess960: game.chess960,
-        isStale: isCancelled,
-      });
-      if (isCancelled() || raw.length < 2) return;
-      const existing = results[i]!;
-      const merged: PosAnalysis = {
-        depth: Math.max(existing.depth, raw[0].depth),
-        lines: [existing.lines[0], toWhite(raw[1], pos.turn)],
-      };
-      results[i] = merged;
-      const ck = `fen:v1:${game.chess960 ? '960:' : ''}${fenKey(fens[i])}`;
-      memFenCache.set(ck, merged);
-      void idbSet(ck, merged);
-      onPos(i, merged);
-    },
-    isCancelled,
-  );
+  await pool.runAll(candidates, async (engine, i) => {
+    if (isCancelled()) return;
+    const ply = game.plies[i], before = results[i]!;
+    const best = before.lines[0].pv[0];
+    const samples = new Map<number, Line[]>();
+    const collect = (raw: RawLine[]) => {
+      if (raw.length !== 2 || raw[0].depth !== raw[1].depth || raw[0].pv[0] === raw[1].pv[0]) return;
+      samples.set(raw[0].depth, raw.map(r => toWhite(r, ply.color)));
+    };
+    const raw = await engine.analyze(fens[i], {
+      ...limits, multipv: 2, chess960: game.chess960, isStale: isCancelled,
+      searchMoves: best === ply.uci ? undefined : [best, ply.uci],
+      onUpdate: collect,
+    });
+    if (isCancelled() || raw.length !== 2) return;
+    collect(raw);
+    const depth = raw[0].depth;
+    const pairs = [samples.get(depth - 2), samples.get(depth - 1), samples.get(depth)];
+    if (depth < 12 || !pairs.every((p): p is Line[] => !!p)) return;
+    onPos(i, { ...before, check: { uci: ply.uci, pairs } });
+  }, isCancelled);
 }
 
 // ---------- Sınıflandırma ----------
 
 export type MoveClass =
+  | 'book'
+  | 'miss'
   | 'brilliant'
   | 'great'
   | 'best'
@@ -165,6 +174,7 @@ export type MoveClass =
   | 'forced';
 
 export const CLASS_ORDER: MoveClass[] = [
+  'book',
   'brilliant',
   'great',
   'best',
@@ -172,23 +182,26 @@ export const CLASS_ORDER: MoveClass[] = [
   'good',
   'inaccuracy',
   'mistake',
+  'miss',
   'blunder',
   'forced',
 ];
 
-export const CLASS_INFO: Record<MoveClass, { label: string; symbol: string; color: string }> = {
-  brilliant: { label: 'Harika hamle', symbol: '!!', color: '#1baca6' },
-  great: { label: 'Çok iyi', symbol: '!', color: '#3b82c4' },
-  best: { label: 'En iyi', symbol: '★', color: '#5a9a5b' },
-  excellent: { label: 'Mükemmel', symbol: '✓', color: '#78ad5e' },
-  good: { label: 'İyi', symbol: '✓', color: '#96ad7d' },
-  inaccuracy: { label: 'Zayıf hamle', symbol: '?!', color: '#e1a72a' },
-  mistake: { label: 'Hata', symbol: '?', color: '#e07b2b' },
-  blunder: { label: 'Büyük hata', symbol: '??', color: '#cf4436' },
-  forced: { label: 'Zorunlu', symbol: '→', color: '#6e7681' },
+export const CLASS_INFO: Record<MoveClass, { label: string; color: string }> = {
+  book: { label: 'Kitap hamlesi', color: '#96704b' },
+  miss: { label: 'Kaçırılan fırsat', color: '#b74468' },
+  brilliant: { label: 'Harika hamle', color: '#1baca6' },
+  great: { label: 'Çok iyi', color: '#3b82c4' },
+  best: { label: 'En iyi', color: '#5a9a5b' },
+  excellent: { label: 'Mükemmel', color: '#78ad5e' },
+  good: { label: 'İyi', color: '#96ad7d' },
+  inaccuracy: { label: 'Zayıf hamle', color: '#e1a72a' },
+  mistake: { label: 'Hata', color: '#e07b2b' },
+  blunder: { label: 'Büyük hata', color: '#cf4436' },
+  forced: { label: 'Zorunlu', color: '#6e7681' },
 };
 
-export const BAD_CLASSES = new Set<MoveClass>(['inaccuracy', 'mistake', 'blunder']);
+export const BAD_CLASSES = new Set<MoveClass>(['inaccuracy', 'mistake', 'blunder', 'miss']);
 
 export interface MoveEval {
   cls: MoveClass;
@@ -197,57 +210,145 @@ export interface MoveEval {
   drop: number;
   accuracy: number;
   isBest: boolean;
+  reason?: 'sacrifice' | 'combination' | 'defense' | 'win';
+  missed?: 'mate' | 'reply' | 'material';
 }
 
-/** Oynanan hamle bir taş fedası mı (taş değeri >= 3 olan bir taş tehdit altına/feda edilip rakibin en iyi yanıtı onu alıyorsa)? */
-function isSacrifice(ply: Ply, after: PosAnalysis): boolean {
-  const beforePos = posFromFen(ply.fenBefore);
-  const afterPos = posFromFen(ply.fen);
-  const movedPiece = beforePos.board.get(ply.move.from);
-  if (!movedPiece || VALUE[movedPiece.role] < 3) return false;
-  const captured = beforePos.board.get(ply.move.to);
-  if (captured && VALUE[captured.role] >= VALUE[movedPiece.role]) return false;
-  // Rakibin en iyi cevabı bizim taşımızı alıyorsa veya oynadığımız taş rakip tarafından saldırı altındayken korumasız/daha değerliyse
-  const replyUci = after.lines[0]?.pv[0];
-  if (!replyUci) return false;
-  const replyTo = replyUci.slice(2, 4);
-  const opp = opposite(ply.color);
-  const attackers = afterPos.kingAttackers(ply.move.to, opp, afterPos.board.occupied);
-  const defenders = afterPos.kingAttackers(ply.move.to, ply.color, afterPos.board.occupied);
-  const replyCapturesMoved = replyTo === ply.lastMove[1];
-  return replyCapturesMoved && (defenders.isEmpty() || !attackers.isEmpty());
+// Alışın ardından hemen geri kazanılan materyal fedaya sayılmaz.
+function isSacrifice(ply: Ply, after: PosAnalysis, best: Line): boolean {
+  const pos = posFromFen(ply.fenBefore);
+  const piece = pos.board.get(ply.move.from);
+  const reply = after.lines[0].pv;
+  if (!piece || VALUE[piece.role] < 3 || reply[0]?.slice(2, 4) !== ply.lastMove[1] ||
+      best.pv[1] !== reply[0] || !reply[1] || best.pv[2] !== reply[1]) return false;
+  const steps = playLine(ply.fen, reply, 2);
+  if (steps.length !== 2) return false;
+  const balance = (p: Position) => materialOf(pieceCounts(p, ply.color)) -
+    materialOf(pieceCounts(p, opposite(ply.color)));
+  return balance(pos) - balance(posFromFen(steps[1].fen)) >= 2;
 }
 
-export function classifyPly(ply: Ply, before: PosAnalysis, after: PosAnalysis): MoveEval {
+// İki arama da aynı mat dizisini bulmalı. Aradaki fedayı tahtada oynatarak doğrula.
+function leadsToSacrificialMate(ply: Ply, after: PosAnalysis, pairs: Line[][]) {
+  const sign = ply.color === 'white' ? 1 : -1;
+  const mate = (pairs[2][0].score.mate ?? 0) * sign;
+  if (mate < 3 || mate > 10 || !pairs.every(([a]) => a.score.mate === sign * mate) ||
+      after.lines[0].score.mate !== sign * (mate - 1)) return false;
+  const length = 2 * mate - 1;
+  const pv = pairs[2][0].pv.slice(0, length);
+  if (pv.length !== length || !pv.slice(1).every((m,i) => m === after.lines[0].pv[i])) return false;
+  const steps = playLine(ply.fenBefore, pv);
+  if (steps.length !== length || !steps[length - 1].san.endsWith('#')) return false;
+  const balance = (fen: string) => {
+    const p = posFromFen(fen);
+    return materialOf(pieceCounts(p, ply.color)) - materialOf(pieceCounts(p, opposite(ply.color)));
+  };
+  for (let i = 2; i < length - 1; i += 2) {
+    if (steps[i+1].san.includes('x') && steps[i].lastMove[1] === steps[i+1].lastMove[1] &&
+        balance(steps[i-1].fen) - balance(steps[i+2].fen) >= 2) return true;
+  }
+  return false;
+}
+
+function distinction(ply: Ply, after: PosAnalysis, pairs: Line[][], start: number, end: number): MoveEval['reason'] {
+  if (pairs.length < 3 || start < 44 || end < 44 || Math.abs(start - end) > 7 || ply.san.endsWith('#')) return;
+  const chance = (line: Line) => forColor(winPct(line.score), ply.color);
+  if (!pairs.every(([a,b]) => a.pv[0] === ply.uci && b.pv[0] !== ply.uci &&
+      Math.abs(chance(a) - end) <= 7 && chance(a) - chance(b) >= 12 && chance(b) < 65)) return;
+  const best = pairs[pairs.length - 1][0];
+  if (isSacrifice(ply, after, best)) return 'sacrifice';
+  if (leadsToSacrificialMate(ply, after, pairs)) return 'combination';
+  // Basit alışlara ve otomatik geri alışlara özel ödül verme.
+  if (ply.san.includes('x')) return;
+  if (end >= 70 && pairs.every(([a,b]) => chance(a) >= 70 && chance(b) <= 55)) return 'win';
+  if (end <= 60 && pairs.every(([a,b]) => chance(a) >= 43 && chance(a) <= 60 &&
+      chance(b) <= 32 && (chance(a) >= 46 || chance(b) <= 20))) return 'defense';
+}
+
+// Kesin kazanılan veya kaybedilen konumlarda yüzdeler puan kaybını gizleyebilir.
+function closeAlternative(before: Score, after: Score, side: Color) {
+  const sign = side === 'white' ? 1 : -1;
+  if (before.mate !== undefined || after.mate !== undefined) {
+    if (before.mate === undefined || after.mate === undefined) return false;
+    return Math.sign(before.mate) === Math.sign(after.mate) &&
+      (after.mate - before.mate) * sign <= 1;
+  }
+  return before.cp !== undefined && after.cp !== undefined &&
+    (before.cp - after.cp) * sign <= 60;
+}
+
+function missedChance(
+  ply: Ply, before: PosAnalysis, after: PosAnalysis, previous: PosAnalysis | undefined,
+  winBefore: number, winAfter: number,
+): MoveEval['missed'] {
+  const line = before.lines[0];
+  const side = ply.color;
+  if (!line?.pv[0] || !after.lines[0] || winBefore - winAfter < 10) return;
+  const mate = (line.score.mate ?? 0) * (side === 'white' ? 1 : -1);
+  if (mate > 0 && winAfter < 85) return 'mate';
+  // Rakip son hamlesiyle belirgin bir şans verdi ve oynanan hamle bunu geri verdi.
+  const prior = previous?.lines[0]?.score;
+  if (prior && winBefore >= 45 && winAfter <= 65 &&
+      winBefore - forColor(winPct(prior), side) >= 12) return 'reply';
+  // Karşı alışları hesaba katmak için en az iki tam hamlelik devam ara.
+  if (winBefore < 65 || winAfter > 60 || line.pv.length < 4) return;
+  const steps = playLine(ply.fenBefore, line.pv, 4);
+  if (steps.length !== 4) return;
+  const balance = (fen: string) => {
+    const pos = posFromFen(fen);
+    return materialOf(pieceCounts(pos, side)) - materialOf(pieceCounts(pos, opposite(side)));
+  };
+  if (balance(steps[3].fen) - balance(ply.fenBefore) >= 3) return 'material';
+}
+
+export function classifyPly(ply: Ply, before: PosAnalysis, after: PosAnalysis, previous?: PosAnalysis): MoveEval {
   const c = ply.color;
-  const winBefore = forColor(winPct(before.lines[0]?.score), c);
-  const winAfter = forColor(winPct(after.lines[0]?.score), c);
-  const drop = Math.max(0, winBefore - winAfter);
-  const accuracy = Math.max(0, Math.min(100, 103.1668 * Math.exp(-0.04354 * drop) - 3.1669));
+  let winBefore = forColor(winPct(before.lines[0]?.score), c);
+  let winAfter = forColor(winPct(after.lines[0]?.score), c);
   const isBest = before.lines[0]?.pv[0] === ply.uci;
-  const second = before.lines[1];
-  const gap = second ? winBefore - forColor(winPct(second.score), c) : 0;
-
+  const pairs = before.check?.uci === ply.uci ? before.check.pairs : [];
+  if (!isBest && pairs.length === 3) {
+    // Tek bir oynak derinlik yerine ortanca kaybın iki skorunu birlikte kullan.
+    const comparisons = pairs.map(([a,b]) => {
+      const top = forColor(winPct(a.score), c);
+      const played = a.pv[0] === ply.uci ? top : forColor(winPct(b.score), c);
+      return { top, played, loss: top - played };
+    }).sort((a,b) => a.loss - b.loss);
+    const median = comparisons[1];
+    if (median.loss < winBefore - winAfter) {
+      winBefore = median.top;
+      winAfter = median.played;
+    }
+  }
+  const drop = isBest || ply.legalCount === 1 ? 0 : Math.max(0, winBefore - winAfter);
+  const accuracy = Math.max(0, Math.min(100, 103.1668 * Math.exp(-0.04354 * drop) - 3.1669));
+  const reason = isBest && !ply.book && ply.legalCount > 1 ? distinction(ply, after, pairs, winBefore, winAfter) : undefined;
+  const missed = drop >= 10 && !isBest && ply.legalCount > 1
+    ? missedChance(ply, before, after, previous, winBefore, winAfter) : undefined;
   let cls: MoveClass;
   if (ply.legalCount === 1) {
     cls = 'forced';
-  } else if (isBest && winAfter >= 45 && winBefore < 94 && isSacrifice(ply, after) && gap >= 8) {
-    cls = 'brilliant';
+  } else if (missed) {
+    cls = 'miss';
+  } else if (ply.book && (isBest || drop <= 10) && !ply.san.endsWith('#')) {
+    cls = 'book';
   } else if (isBest) {
-    cls = gap >= 12 && winAfter < 97 ? 'great' : 'best';
-  } else if (drop <= 2) {
+    cls = reason === 'sacrifice' || reason === 'combination' ? 'brilliant' : reason ? 'great' : 'best';
+  } else if (drop <= 2 && closeAlternative(before.lines[0].score, after.lines[0].score, c)) {
     cls = 'excellent';
   } else if (drop <= 5.5) {
     cls = 'good';
   } else if (drop <= 10) {
     cls = 'inaccuracy';
-  } else if (drop <= 20) {
+  } else if (drop <= 20 || pairs.length < 3 || !pairs.every(([a,b]) =>
+      a.pv[0] === before.lines[0].pv[0] && b.pv[0] === ply.uci &&
+      forColor(winPct(a.score), c) - forColor(winPct(b.score), c) > 20)) {
     cls = 'mistake';
   } else {
     cls = 'blunder';
   }
 
-  return { cls, winBefore, winAfter, drop, accuracy, isBest };
+  return { cls, winBefore, winAfter, drop, accuracy, isBest, missed, reason };
 }
 
 export interface SideSummary {
@@ -351,7 +452,7 @@ export function computeDetailedStats(game: LoadedGame, evals: (MoveEval | undefi
     }
     prevClock[p.color] = p.clock;
     const e = evals[i];
-    if (e && (e.cls === 'mistake' || e.cls === 'blunder') && p.clock < 30) {
+    if (e && (e.cls === 'mistake' || e.cls === 'blunder' || e.cls === 'miss') && p.clock < 30) {
       lowErr[p.color]++;
     }
   });

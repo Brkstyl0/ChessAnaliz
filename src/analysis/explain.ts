@@ -6,7 +6,7 @@ import type { Position } from 'chessops/chess';
 import type { Color, Role, Square } from 'chessops/types';
 import { makeSquare, opposite, squareFile, squareRank } from 'chessops/util';
 import { formatClock, type LoadedGame, type Ply } from '../lib/game';
-import { playLine, posFromFen, pieceCounts, materialOf, ROLES, VALUE, figurine, type LineStep } from '../lib/chess';
+import { fromUci, playLine, posFromFen, pieceCounts, materialOf, ROLES, VALUE, figurine, type LineStep } from '../lib/chess';
 import { BAD_CLASSES, CLASS_INFO, forColor, winPct, type MoveEval, type PosAnalysis, type Score } from './review';
 
 export const ROLE_TR: Record<Role, string> = { pawn: 'piyon', knight: 'at', bishop: 'fil', rook: 'kale', queen: 'vezir', king: 'şah' };
@@ -387,18 +387,40 @@ export function explainPly(
   const mateBefore = mateFor(before.lines[0]?.score, me);
   const mateAfter = mateFor(after.lines[0]?.score, me);
 
-  if (BAD_CLASSES.has(ev.cls)) {
-    sentences.push(`Kazanma şansın %${Math.round(ev.winBefore)} → %${Math.round(ev.winAfter)} (↓%${Math.round(ev.drop)}).`);
+  if (ev.cls === 'book') {
+    if (ply.book) tags.push(ply.book);
+    sentences.push('Bu hamle bilinen bir açılış dizisini izliyor.');
+    if (motifs.notes[0]) sentences.push(motifs.notes[0]);
+    if (replySteps.length) chains.push({ title: 'Motorun devamı', fromFen: ply.fen, steps: replySteps, tone: 'good' });
+  } else if (BAD_CLASSES.has(ev.cls)) {
+    if (ev.missed === 'reply') {
+      tags.push('Kaçan karşılık');
+      sentences.push('Rakibin son hamlesi sana bir fırsat verdi. Bu hamleyle o fırsatı değerlendiremedin.');
+    } else if (ev.missed === 'material') {
+      tags.push('Kaçan taş kazancı');
+      sentences.push('Motorun önerdiği devamda iki hamle içinde en az bir hafif taş değerinde materyal kazanabilirdin.');
+    }
 
     // Mat analizi
     if (mateAfter !== undefined && mateAfter < 0) {
       tags.push('Mat tehdidi');
       sentences.push(`Bu hamleden sonra rakip ${Math.abs(mateAfter)} hamlede zorunlu mat ediyor.`);
-    } else if (mateBefore !== undefined && mateBefore > 0 && (mateAfter === undefined || mateAfter <= 0)) {
-      tags.push('Kaçan mat');
+    }
+    if (mateBefore !== undefined && mateBefore > 0 && (mateAfter === undefined || mateAfter <= 0)) {
+      tags.unshift('Kaçan mat');
       sentences.push(`${mateBefore} hamlede mat fırsatı vardı, ancak kaçtı.`);
     }
 
+    const alternative = bestSteps[0];
+    const move = alternative && fromUci(beforePos,alternative.uci);
+    if (move && !bestSan?.endsWith('#')) {
+      const possible=detectMotifs({...ply,...alternative,move},beforePos,posFromFen(alternative.fen));
+      const motif=possible.tags.find(t=>t==='Çatal'||t==='Açmaz');
+      if(motif&&!motifs.tags.includes(motif)){
+        tags.push(motif==='Çatal'?'Kaçan çatal':'Kaçan açmaz');
+        sentences.push(`${bestSan} ile ${motif==='Çatal'?'çatal':'açmaz'} fırsatı vardı.`);
+      }
+    }
     // Asılı taş / materyal kaybı
     const hanging = findHangingPiece(afterPos, me, replySteps[0]?.uci);
     const swing = materialSwing(ply.fen, replySteps, me);
@@ -413,7 +435,7 @@ export function explainPly(
           ? `Rakibin en iyi devamında ${listPieces(swing.mine)} kaybedip yalnızca ${taken} alabiliyorsun.`
           : `Rakibin en iyi devamında ${listPieces(swing.mine)} kaybediyorsun.`,
       );
-    } else if (mateAfter === undefined) {
+    } else if (mateAfter === undefined && !ev.missed) {
       tags.push('Pozisyonel kayıp');
       const moved = beforePos.board.get(ply.move.from);
       const fromSq = makeSquare(ply.move.from);
@@ -436,9 +458,9 @@ export function explainPly(
       const bestSwing = materialSwing(ply.fenBefore, bestSteps, me);
       const gain = bestSwing.net >= 1 && Object.keys(bestSwing.theirs).length;
       sentences.push(
-        gain
-          ? `Daha iyisi ${bestSan} idi; bu devamda ${listPieces(bestSwing.theirs)} kazanıyordun.`
-          : `Daha iyisi ${bestSan} hamlesiyle pozisyonu sağlam tutmaktı.`,
+        bestSan.endsWith('#') ? `${bestSan} ile hemen mat edebilirdin.` : gain
+          ? `${bestSan} ile ${listPieces(bestSwing.theirs)} kazanabilirdin.`
+          : `Motorun önerisi ${bestSan} hamlesiydi.`,
       );
     }
 
@@ -448,16 +470,20 @@ export function explainPly(
     // İyi / Mükemmel / En iyi / Çok iyi / Harika / Zorunlu hamleler
     tags.push(...motifs.tags);
 
-    const second = before.lines[1];
-    const gap = second ? Math.round(ev.winBefore - forColor(winPct(second.score), me)) : 0;
+    const pair = before.check?.pairs.at(-1);
+    const second = pair?.[0].pv[0] === ply.uci ? pair[1] : undefined;
+    const gap = pair && second ? Math.round(forColor(winPct(pair[0].score), me) - forColor(winPct(second.score), me)) : 0;
 
-    if (ev.cls === 'brilliant') {
+    if (ev.reason === 'combination') {
+      tags.unshift('Mat kombinasyonu');
+      sentences.push('Taş fedasıyla devam eden zorunlu mat dizisini başlattın.');
+    } else if (ev.cls === 'brilliant') {
       tags.unshift('Taş fedası');
-      sentences.push('Harika bir feda! Taş bırakmasına rağmen pozisyonda belirleyici üstünlük sağlıyor.');
+      sentences.push('Rakip fedayı kabul ederse hemen malzeme kazanıyor. Motor bu kayba rağmen fedayı en güçlü devam olarak görüyor.');
     } else if (ev.cls === 'forced') {
       sentences.push('Pozisyondaki tek yasal hamle buydu; başka bir seçenek bulunmuyordu.');
     } else if (ev.cls === 'great') {
-      sentences.push(`Kritik ve çok güçlü bir hamle: ikinci en iyi seçenek kazanma şansını %${gap} düşürüyordu.`);
+      sentences.push(ev.reason === 'defense' ? 'Rakibin belirgin üstünlük kurmasını önleyen tek savunmayı buldun.' : 'Belirgin üstünlük sağlayan tek hamleyi buldun.');
     } else if (ev.cls === 'best') {
       if (second && gap >= 3) {
         const altSteps = playLine(ply.fenBefore, second.pv, 1);
@@ -468,7 +494,7 @@ export function explainPly(
             : `Pozisyondaki en güçlü devam; diğer seçeneklere göre %${gap} daha avantajlı.`,
         );
       } else {
-        sentences.push('Pozisyondaki en güçlü hamle; mevcut dengeyi ve taş uyumunu en iyi biçimde koruyor.');
+        sentences.push('Motorun ilk tercihini buldun.');
       }
     } else if (ev.cls === 'excellent') {
       sentences.push(
@@ -488,7 +514,10 @@ export function explainPly(
     for (const note of motifs.notes.slice(0, 2)) sentences.push(note);
 
     // Mat veya materyal kazancı
-    if (mateAfter !== undefined && mateAfter > 0) {
+    if (ply.san.endsWith('#')) {
+      tags.unshift('Mat');
+      sentences.unshift('Şah mat! Rakibin şahını kurtarabileceği bir hamlesi kalmadı.');
+    } else if (mateAfter !== undefined && mateAfter > 0) {
       tags.push('Mat yolu');
       sentences.push(`${mateAfter} hamlede zorunlu mat yolu açıldı.`);
     } else if (ev.isBest || ev.cls === 'excellent' || ev.cls === 'brilliant') {

@@ -84,7 +84,7 @@ interface Cached<T> {
 
 async function cached<T>(key: string, ttl: number | null, load: () => Promise<T>): Promise<T> {
   const hit = await idbGet<Cached<T>>(key);
-  if (hit && (ttl === null || Date.now() - hit.at < ttl)) return hit.data;
+  if (hit && (ttl === null || Date.now() - hit.at < ttl || !navigator.onLine)) return hit.data;
   const data = await load();
   await idbSet(key, { at: Date.now(), data });
   return data;
@@ -114,9 +114,9 @@ export async function getPlayerStats(username: string): Promise<CCStats | null> 
   }
 }
 
-export async function getArchives(username: string): Promise<MonthRef[]> {
+export async function getArchives(username: string, fresh=false): Promise<MonthRef[]> {
   const u = norm(username);
-  const data = await cached(`cc:archives:${u}`, SHORT_TTL, () =>
+  const data = await cached(`cc:archives:${u}`, fresh ? 0 : SHORT_TTL, () =>
     getJson<{ archives: string[] }>(`${BASE}/player/${encodeURIComponent(u)}/games/archives`),
   );
   return data.archives
@@ -135,10 +135,10 @@ function isPastMonth(year: number, month: number) {
   return year < cy || (year === cy && month < cm);
 }
 
-export async function getMonthGames(username: string, year: number, month: number): Promise<CCGame[]> {
+export async function getMonthGames(username: string, year: number, month: number, fresh=false): Promise<CCGame[]> {
   const u = norm(username);
   const mm = String(month).padStart(2, '0');
-  const ttl = isPastMonth(year, month) ? null : SHORT_TTL;
+  const ttl = isPastMonth(year, month) ? null : fresh ? 0 : SHORT_TTL;
   const data = await cached(`cc:games:${u}:${year}-${mm}`, ttl, () =>
     getJson<{ games: CCGame[] }>(`${BASE}/player/${encodeURIComponent(u)}/games/${year}/${mm}`),
   );

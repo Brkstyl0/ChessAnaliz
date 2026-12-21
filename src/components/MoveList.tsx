@@ -1,3 +1,4 @@
+import { MoveBadge } from './MoveBadge';
 import { useEffect, useRef } from 'react';
 import { CLASS_INFO, type MoveEval } from '../analysis/review';
 import type { Ply } from '../lib/game';
@@ -42,14 +43,14 @@ export function MoveList({
       <button
         className={`mv ${cur === p.index ? 'active' : ''}`}
         aria-current={cur === p.index ? 'true' : undefined}
+        aria-label={info ? `${p.san} · ${info.label}` : p.san}
         onClick={() => onSelect(p.index)}
-        title={info ? `${info.label}${e && e.drop >= 1 ? ` (↓%${Math.round(e.drop)})` : ''}` : undefined}
+        title={e?.cls === 'book' ? `Kitap hamlesi · ${p.book}` :
+          info ? `${info.label}${e && e.drop >= 1 ? ` (↓%${Math.round(e.drop)})` : ''}` : undefined}
       >
         <span className="mv-san">{figurine(p.san)}</span>
-        {info && (
-          <span className="mv-badge" style={{ background: info.color }}>
-            {info.symbol}
-          </span>
+        {e && (
+          <MoveBadge cls={e.cls}/>
         )}
       </button>
     );

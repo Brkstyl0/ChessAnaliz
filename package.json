@@ -9,7 +9,9 @@
     "postinstall": "node scripts/copy-engine.mjs",
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "postbuild": "node scripts/offline.mjs",
+    "test": "node --test tests/*.test.mjs"
   },
   "dependencies": {
     "chessground": "^9.2.1",

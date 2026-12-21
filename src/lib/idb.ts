@@ -28,16 +28,27 @@ export async function idbGet<T>(key: string): Promise<T | undefined> {
   }
 }
 
-export async function idbSet(key: string, value: unknown): Promise<void> {
+export async function listByPrefix<T>(prefix: string): Promise<T[]> {
+  try {
+    const d = await db();
+    return await new Promise<T[]>((resolve, reject) => {
+      const req = d.transaction(STORE).objectStore(STORE).getAll(IDBKeyRange.bound(prefix, prefix + '\uffff'));
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+  } catch { return []; }
+}
+
+export async function idbSet(key: string, value: unknown): Promise<boolean> {
   try {
     const d = await db();
     await new Promise<void>((resolve, reject) => {
       const tx = d.transaction(STORE, 'readwrite');
-      tx.objectStore(STORE).put(value, key);
+      if (value === undefined) tx.objectStore(STORE).delete(key);
+      else tx.objectStore(STORE).put(value, key);
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error);
     });
-  } catch {
-    /* cache yazılamazsa sessizce geç */
-  }
+    return true;
+  } catch { return false; }
 }
