@@ -1,3 +1,4 @@
+import { swipeStep } from '../lib/swipe';
 import { MoveBadge } from '../components/MoveBadge';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Color } from 'chessops/types';
@@ -482,8 +483,35 @@ function AnalysisView({ study, start }: { study: Study; start: number }) {
     );
   };
 
+  const swipe = useRef<{x:number; y:number; id:number} | null>(null);
+  const suppressClick = useRef(false);
+  const gestures = isMobile ? {
+    onPointerDown(e: React.PointerEvent<HTMLDivElement>) {
+      suppressClick.current = false;
+      swipe.current = e.isPrimary ? {x:e.clientX, y:e.clientY, id:e.pointerId} : null;
+      if (swipe.current) (e.target as Element).setPointerCapture(e.pointerId);
+    },
+    onPointerCancel() { swipe.current = null; },
+    onPointerUp(e: React.PointerEvent<HTMLDivElement>) {
+      const start = swipe.current;
+      swipe.current = null;
+      if (!start || start.id !== e.pointerId) return;
+      const dx = e.clientX - start.x, dy = e.clientY - start.y;
+      suppressClick.current = Math.hypot(dx,dy) > 12;
+      const step = swipeStep(dx,dy);
+      if (step === 1) forward();
+      if (step === -1) back();
+    },
+    onClickCapture(e: React.MouseEvent) {
+      if (suppressClick.current && e.detail) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+      suppressClick.current = false;
+    },
+  } : {};
   const controlsEl = (
-    <div className={`controls ${isMobile ? 'mobile-controls' : ''}`}>
+    <div {...gestures} className={`controls ${isMobile ? 'mobile-controls' : ''}`}>
       <button className="icon-btn" onClick={() => go(0)} aria-label="Başlangıca git" title="Başa (Home)">
         <IconFirst size={16} />
       </button>
@@ -540,7 +568,7 @@ function AnalysisView({ study, start }: { study: Study; start: number }) {
   return (
     <div className="analysis">
       <div className="board-col">
-        <div className="player-row">{player(top)}</div>
+        <div {...gestures} className="player-row">{player(top)}</div>
         <div className="board-row">
           <EvalBar win={winPct(barScore)} score={barScore} orientation={orientation} />
           <div className="board-wrap">
@@ -560,7 +588,7 @@ function AnalysisView({ study, start }: { study: Study; start: number }) {
             />
           </div>
         </div>
-        <div className="player-row">{player(orientation)}</div>
+        <div {...gestures} className="player-row">{player(orientation)}</div>
         {isMobile && (!!N || exploring || preview) && controlsEl}
         {!!N && (
           <div className="graph-row">

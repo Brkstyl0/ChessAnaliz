@@ -708,6 +708,28 @@ cg-board square.check { background: radial-gradient(ellipse at center, rgba(220,
 .mv.active { background: var(--accent-bg); font-weight: 600; }
 .mv.empty { cursor: default; color: var(--muted); }
 .move-badge { flex: none; vertical-align: middle; }
+@media (max-width: 900px) {
+  .analysis .player-row, .mobile-controls, .mobile-controls button {
+    touch-action: pan-y pinch-zoom;
+    user-select: none;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .board-badge[data-cue="best"] .move-badge { animation: star-arrive 320ms ease-out; }
+  .board-badge[data-cue="brilliant"]::after {
+    content: ""; position: absolute; inset: 0; border-radius: 50%;
+    box-shadow: 0 0 14px 5px #27e9d5; opacity: 0;
+    animation: jewel-light 560ms ease-out;
+  }
+}
+@keyframes star-arrive {
+  from { transform: rotate(-22deg) scale(.7); }
+  60% { transform: rotate(5deg) scale(1.16); }
+}
+@keyframes jewel-light {
+  25% { opacity: .85; }
+  to { opacity: 0; transform: scale(1.55); }
+}
 .board-badge {
   position: absolute; pointer-events: none; z-index: 6; width: 5%; aspect-ratio: 1;
   transform: translate(-50%, -50%); border-radius: 50%; line-height: 0;

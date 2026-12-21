@@ -360,6 +360,12 @@ export interface Explanation {
   chains: Chain[];
 }
 
+function moveInText(san: string) {
+  if (/^O-O-O[+#]?$/.test(san)) return `uzun rok (${san})`;
+  if (/^O-O[+#]?$/.test(san)) return `kısa rok (${san})`;
+  return figurine(san);
+}
+
 export function explainPly(
   game: LoadedGame,
   plyIndex: number, // 1..N
@@ -370,7 +376,7 @@ export function explainPly(
   const ply = game.plies[plyIndex - 1];
   const me = ply.color;
   const info = CLASS_INFO[ev.cls];
-  const san = figurine(ply.san);
+  const san = moveInText(ply.san).replace(/^k/, 'K').replace(/^u/, 'U');
   const sentences: string[] = [];
   const chains: Chain[] = [];
   const tags: string[] = [];
@@ -382,12 +388,16 @@ export function explainPly(
   const bestPv = before.lines[0]?.pv ?? [];
   const bestSteps = playLine(ply.fenBefore, bestPv, 10);
   const replySteps = playLine(ply.fen, after.lines[0]?.pv ?? [], 10);
-  const bestSan = bestSteps[0] ? figurine(bestSteps[0].san) : undefined;
+  const bestSan = bestSteps[0] ? moveInText(bestSteps[0].san) : undefined;
 
   const mateBefore = mateFor(before.lines[0]?.score, me);
   const mateAfter = mateFor(after.lines[0]?.score, me);
 
-  if (ev.cls === 'book') {
+  if (afterPos.isStalemate()) {
+    tags.push('Pat');
+    sentences.push('Rakibin şahı tehdit altında değil ve hiçbir yasal hamlesi kalmadı. Oyun berabere bitti.');
+    if (mateBefore && mateBefore > 0 && bestSan) sentences.push(`${bestSan} ile ${mateBefore} hamlede mat edebilirdin.`);
+  } else if (ev.cls === 'book') {
     if (ply.book) tags.push(ply.book);
     sentences.push('Bu hamle bilinen bir açılış dizisini izliyor.');
     if (motifs.notes[0]) sentences.push(motifs.notes[0]);
@@ -413,8 +423,20 @@ export function explainPly(
 
     const alternative = bestSteps[0];
     const move = alternative && fromUci(beforePos,alternative.uci);
-    if (move && !bestSan?.endsWith('#')) {
-      const possible=detectMotifs({...ply,...alternative,move},beforePos,posFromFen(alternative.fen));
+    let plan = '';
+    if (move && !bestSteps[0]?.san.endsWith('#')) {
+      const next = posFromFen(alternative.fen);
+      const possible=detectMotifs({...ply,...alternative,move},beforePos,next);
+      const piece = next.board.get(move.to);
+      if (piece && !alternative.san.startsWith('O-O')) {
+        const targets = [...attacks(piece, move.to, next.board.occupied).intersect(next.board[next.turn])]
+          .sort((a,b) => VALUE[next.board.get(b)!.role] - VALUE[next.board.get(a)!.role]);
+        const target = targets[0];
+        if (next.isCheck()) plan = `${bestSan} ile şah çekebilirdin.`;
+        else if (target !== undefined) {
+          plan = `${bestSan} ile ${makeSquare(target)} karesindeki ${ROLE_TR[next.board.get(target)!.role]} üzerinde baskı kurabilirdin.`;
+        }
+      }
       const motif=possible.tags.find(t=>t==='Çatal'||t==='Açmaz');
       if(motif&&!motifs.tags.includes(motif)){
         tags.push(motif==='Çatal'?'Kaçan çatal':'Kaçan açmaz');
@@ -435,16 +457,8 @@ export function explainPly(
           ? `Rakibin en iyi devamında ${listPieces(swing.mine)} kaybedip yalnızca ${taken} alabiliyorsun.`
           : `Rakibin en iyi devamında ${listPieces(swing.mine)} kaybediyorsun.`,
       );
-    } else if (mateAfter === undefined && !ev.missed) {
-      tags.push('Pozisyonel kayıp');
-      const moved = beforePos.board.get(ply.move.from);
-      const fromSq = makeSquare(ply.move.from);
-      const toSq = makeSquare(ply.move.to);
-      sentences.push(
-        moved
-          ? `${ROLE_TR_CAP[moved.role]} ${fromSq}→${toSq} hamlesi doğrudan taş kaybetmese de rakibe daha aktif oyun ve inisiyatif veriyor.`
-          : 'Doğrudan taş kaybı yok ancak rakibe inisiyatif ve daha aktif taş oyunu veriliyor.',
-      );
+    } else if (mateAfter === undefined && !ev.missed && replySteps.length && !plan) {
+      sentences.push(`Rakibin en güçlü yanıtı ${moveInText(replySteps[0].san)}.`);
     }
 
     // Süre baskısı
@@ -458,9 +472,10 @@ export function explainPly(
       const bestSwing = materialSwing(ply.fenBefore, bestSteps, me);
       const gain = bestSwing.net >= 1 && Object.keys(bestSwing.theirs).length;
       sentences.push(
-        bestSan.endsWith('#') ? `${bestSan} ile hemen mat edebilirdin.` : gain
-          ? `${bestSan} ile ${listPieces(bestSwing.theirs)} kazanabilirdin.`
-          : `Motorun önerisi ${bestSan} hamlesiydi.`,
+        bestSteps[0].san.endsWith('#') ? `${bestSan} ile hemen mat edebilirdin.` : gain
+          ? `${bestSan} ile başlayan devamda taş değişimleri sonunda yaklaşık ${bestSwing.net} piyon değerinde avantaj elde edebilirdin.`
+          : bestSteps[0].san.startsWith('O-O') ? `Motor ${bestSan} öneriyordu.`
+          : plan || `Motorun önerisi ${bestSan} hamlesiydi.`,
       );
     }
 
@@ -487,7 +502,7 @@ export function explainPly(
     } else if (ev.cls === 'best') {
       if (second && gap >= 3) {
         const altSteps = playLine(ply.fenBefore, second.pv, 1);
-        const altSan = altSteps[0] ? figurine(altSteps[0].san) : undefined;
+        const altSan = altSteps[0] ? moveInText(altSteps[0].san) : undefined;
         sentences.push(
           altSan
             ? `Pozisyondaki en güçlü devam; bir sonraki seçenek olan ${altSan} kazanma şansını yaklaşık %${gap} düşürüyordu.`
@@ -504,6 +519,7 @@ export function explainPly(
       );
     } else if (ev.cls === 'good') {
       sentences.push(
+        ev.winAfter < 10 ? `Konum hâlâ zor. Motorun ilk tercihi ${bestSan ?? san}.` :
         bestSan && !ev.isBest
           ? `Oynanabilir ve sağlam bir hamle. Motorun ufak tercihi ${bestSan} idi.`
           : 'Sağlam ve dengeli bir devam hamlesi.',
@@ -521,9 +537,9 @@ export function explainPly(
       tags.push('Mat yolu');
       sentences.push(`${mateAfter} hamlede zorunlu mat yolu açıldı.`);
     } else if (ev.isBest || ev.cls === 'excellent' || ev.cls === 'brilliant') {
-      const swing = materialSwing(ply.fenBefore, bestSteps, me);
+      const swing = materialSwing(ply.fenBefore, [ply, ...replySteps], me);
       if (swing.net >= 1 && Object.keys(swing.theirs).length) {
-        sentences.push(`Bu devam yolunda ${listPieces(swing.theirs)} kazanıyorsun.`);
+        sentences.push(`Motorun gösterdiği devamda net kazancın yaklaşık ${swing.net} piyon değerinde.`);
       }
     }
 

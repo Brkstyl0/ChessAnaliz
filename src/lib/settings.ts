@@ -10,10 +10,10 @@ export interface Settings {
   cues: boolean;
 }
 
-export const DEPTHS: Record<DepthLevel, { label: string; depth: number; movetime: number }> = {
-  fast: { label: 'Hızlı', depth: 14, movetime: 450 },
-  normal: { label: 'Normal', depth: 17, movetime: 1000 },
-  deep: { label: 'Derin', depth: 20, movetime: 2400 },
+export const DEPTHS: Record<DepthLevel, { label: string; depth: number; nodes: number }> = {
+  fast: { label: 'Hızlı', depth: 14, nodes: 75000 },
+  normal: { label: 'Normal', depth: 17, nodes: 220000 },
+  deep: { label: 'Derin', depth: 20, nodes: 600000 },
 };
 
 const KEY = 'settings:v1';

@@ -25,6 +25,7 @@ export function PracticePage({ id, index }: { id: string; index: number }) {
       const study = await idbGet<Study>('study:' + id);
       const report = await idbGet<Report>('report:' + id);
       const before = report && ((await idbGet<PosAnalysis[]>(reviewKey(report.gameId, report.depth))) ??
+        (await idbGet<PosAnalysis[]>(`review:v3:${report.gameId}:${report.depth}`)) ??
         (await idbGet<PosAnalysis[]>(`review:v2:${report.gameId}:${report.depth}`)) ??
         (await idbGet<PosAnalysis[]>(`review:v1:${report.gameId}:${report.depth}`)))?.[index - 1];
       if (!alive) return;

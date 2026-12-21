@@ -16,6 +16,7 @@ export function useReview(game: LoadedGame) {
   // ---------- Oyun incelemesi (tüm pozisyonlar) ----------
   useEffect(() => {
     let cancelled = false;
+    let frame = 0;
     setComplete(undefined);
     const key = reviewKey(game.id, settings.depth);
     (async () => {
@@ -38,11 +39,16 @@ export function useReview(game: LoadedGame) {
         DEPTHS[settings.depth],
         (i, pa) => {
           acc[i] = pa;
-          setAnalyses([...acc]);
+          if (!cancelled && !frame) frame = requestAnimationFrame(() => {
+            frame = 0;
+            if (!cancelled) setAnalyses([...acc]);
+          });
         },
         () => cancelled,
       );
       if (cancelled) return;
+      cancelAnimationFrame(frame);
+      setAnalyses([...acc]);
       setReviewing(false);
       if (!acc.every(Boolean)) throw new Error('Missing analysis');
       if (!(await idbSet(key, acc))) setReviewError('Analiz kaydedilemedi.');
@@ -56,6 +62,7 @@ export function useReview(game: LoadedGame) {
     });
     return () => {
       cancelled = true;
+      cancelAnimationFrame(frame);
       getReviewPool().stopAll();
     };
   }, [game, N, settings.depth]);

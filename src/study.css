@@ -297,9 +297,10 @@ button:disabled {
   .graph-row {
     display: none;
   }
-  .board-col {
-    --board: min(calc(100vw - 68px), 520px);
-  }
+  .analysis .board-wrap { width: calc(100% - 30px); height: auto; aspect-ratio: 1; }
+  .analysis .evalbar { height: auto; }
+  .analysis .board-stage { position: absolute; inset: 0; }
+  .analysis .board-wrap { position: relative; }
   .player {
     max-width: 100%;
   }

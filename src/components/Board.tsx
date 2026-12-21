@@ -162,7 +162,7 @@ export function Board(p: BoardProps) {
     >
       <div ref={el} className="board" />
       {center && p.moveClass && (
-        <span className="board-badge" style={{
+        <span key={`badge-${p.pulseKey}`} className="board-badge" data-cue={p.pulseKey && p.moveClass} style={{
           left: Math.min(97, center[0] / 8 + 5) + '%',
           top: Math.max(3, center[1] / 8 - 5) + '%',
         }}>

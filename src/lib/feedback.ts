@@ -4,7 +4,7 @@ import type { MoveClass } from '../analysis/review';
 const notes = {
   excellent: [392],
   best: [392, 587.33],
-  great: [392, 659.25, 783.99],
+  great: [440, 554.37, 659.25],
   brilliant: [392, 587.33, 783.99, 987.77],
   blunder: [196],
 };
@@ -17,12 +17,12 @@ export function cueFor(cls: MoveClass, own: boolean): Cue | undefined {
 
 export function renderCue(cue: Cue, rate: number) {
   const pitches = notes[cue];
-  const gap = 0.078;
+  const gap = cue === 'great' ? 0.095 : 0.078;
   const tail = pitches.length === 1 ? 0.24 : 0.38;
   const samples = new Float32Array(Math.ceil(rate * (tail + gap * (pitches.length - 1))));
   pitches.forEach((hz, index) => {
     const start = Math.round(rate * gap * index);
-    const level = (cue === 'excellent' ? 0.055 : 0.085) * (1 - 0.09 * index);
+    const level = (cue === 'excellent' || cue === 'blunder' ? 0.055 : 0.085) * (1 - 0.09 * index);
     for (let i = start; i < samples.length; i++) {
       const t = (i - start) / rate;
       const phase = 2 * Math.PI * hz * t;

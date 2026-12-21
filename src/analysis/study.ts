@@ -43,7 +43,7 @@ export interface Bookmark {
 }
 export const studyKey = (s: Study) => s.game.id + '-' + s.color;
 export const titleOf = (game: LoadedGame) => game.white.name + ' – ' + game.black.name;
-export const reviewKey = (id: string, depth: DepthLevel) => 'review:v3:' + id + ':' + depth;
+export const reviewKey = (id: string, depth: DepthLevel) => 'review:v4:' + id + ':' + depth;
 
 export const lessons: Record<string, string> = {
   'Kaçan karşılık': 'Rakibin son hamlesinden sonra hangi taşın veya karenin savunmasız kaldığını kontrol et.',

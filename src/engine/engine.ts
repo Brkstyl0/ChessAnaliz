@@ -10,6 +10,7 @@ export interface RawLine {
 export interface AnalyzeOpts {
   depth: number;
   movetime?: number;
+  nodes?: number;
   multipv: number;
   chess960: boolean;
   searchMoves?: string[];
@@ -138,7 +139,9 @@ export class Engine {
         this.optMultiPv = o.multipv;
         changed = true;
       }
-      if (changed) await this.isReady();
+      // Her maç konumu aynı boş hash ve arama geçmişiyle başlar.
+      if (o.nodes) this.send('ucinewgame');
+      if (changed || o.nodes) await this.isReady();
       if (o.isStale?.()) return [];
 
       let complete: RawLine[] = [];
@@ -160,7 +163,8 @@ export class Engine {
       const done = this.waitFor((l) => l.startsWith('bestmove'));
       this.busy = true;
       this.send(`position fen ${fen}`);
-      this.send(`go depth ${o.depth}${o.movetime ? ` movetime ${o.movetime}` : ''}${o.searchMoves?.length ? ` searchmoves ${o.searchMoves.join(' ')}` : ''}`);
+      const budget = o.nodes ? ` nodes ${o.nodes}` : o.movetime ? ` movetime ${o.movetime}` : '';
+      this.send(`go depth ${o.depth}${budget}${o.searchMoves?.length ? ` searchmoves ${o.searchMoves.join(' ')}` : ''}`);
       await done;
       this.busy = false;
       this.handlers.delete(onInfo);

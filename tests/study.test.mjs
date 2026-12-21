@@ -22,6 +22,41 @@ const game = study.game;
 const line = (cp, move) => ({ score: { cp }, pv: [move] });
 const analysis = (...lines) => ({ depth: 17, lines });
 
+test('Kaydırma yalnızca belirgin yatay hareketle hamle değiştirir', async () => {
+  const { swipeStep } = await server.ssrLoadModule('/src/lib/swipe.ts');
+  assert.deepEqual([[-70,8],[60,5],[12,0],[56,45],[0,80]].map(args=>swipeStep(...args)), [1,-1,0,0,0]);
+});
+
+test('Patta oyun berabere biter ve kaçan mat açıklanır', () => {
+  const g = importGame('[SetUp "1"]\n[FEN "7k/8/5K2/6Q1/8/8/8/8 w - - 0 1"]\n\n1. Qg6','PGN','white').game;
+  const p = g.plies[0], before = analysis({score:{mate:1},pv:['g5g7']});
+  const after = terminalAnalysis(posFromFen(p.fen));
+  assert.equal(winPct(after.lines[0].score),50);
+  const explanation = explainPly(g,1,before,after,classifyPly(p,before,after));
+  assert.ok(explanation.tags.includes('Pat'));
+  assert.match(explanation.sentences.join(' '),/berabere.*mat/);
+});
+
+test('Geçerken alma ve at terfisi tahtada doğru uygulanır', () => {
+  const ep = importGame('1. e4 a6 2. e5 d5 3. exd6','PGN','white').game.plies.at(-1);
+  assert.equal(ep.fen.split('/')[2],'p2P4');
+  assert.equal(ep.fen.split('/')[3],'8');
+  const promotion = playLine('7k/P7/8/8/8/8/8/K7 w - - 0 1',['a7a8n']);
+  assert.equal(promotion[0].san,'a8=N');
+  assert.equal(promotion[0].fen.split('/')[0],'N6k');
+});
+
+test('Atın tek güvenli kaçışı ve şah çatalı ayrılır', () => {
+  const g = importGame('1. d4 Nf6 2. c4 c6 3. b4 Ne4 4. f3 Ng5 5. f4 Ne6 6. f5 Nc7 7. e4 d6 8. g4 f6 9. a4 Nba6 10. Qb3 Rb8 11. h4 h6 12. h5 Qd7 13. Qg3 Nxb4 14. Bd2 a5 15. Ne2 Nc2+', 'PGN','black').game;
+  const escape = g.plies[11], fork = g.plies[29];
+  assert.equal(classifyPly(escape,checked(escape,line(-94,escape.uci),line(306,'e6g5')),analysis(line(-103,'e2e3'))).cls,'best');
+  const before = checked(fork,line(-232,fork.uci),line(-64,'b4a6'));
+  const after = analysis(line(-255,'e1d1'));
+  const ev = classifyPly(fork,before,after);
+  assert.equal(ev.cls,'great');
+  assert.match(explainPly(g,30,before,after,ev).sentences.join(' '),/a1.*e1.*çatal/);
+});
+
 function checked(ply, first, second) {
   return { ...analysis(first), check: { uci: ply.uci, pairs: Array(3).fill([first, second]) } };
 }
@@ -95,7 +130,12 @@ test('Stockfish ile iki aday aynı derinlikte karşılaştırılır ve kısa mat
     const pool = new EnginePool(1);
     const short = importGame('1. f3 e5 2. g4 Qh4#', 'PGN','white').game;
     const results = [];
-    await reviewGame(pool, short, {depth:13,movetime:1500}, (i,p) => results[i]=p, () => false);
+    await reviewGame(pool, short, {depth:13,nodes:220000}, (i,p) => results[i]=p, () => false);
+    const search = fen => pool.workers[0].analyze(fen, {depth:17,nodes:30000,multipv:2,chess960:false});
+    const first = await search(short.initialFen);
+    await search(short.plies[0].fen);
+    assert.equal(first.length, 2);
+    assert.deepEqual(await search(short.initialFen), first);
     const check = results[2].check;
     assert.ok(check?.pairs.every(([a,b]) => a.pv[0] !== b.pv[0] && b.pv[0] === 'g2g4'));
     assert.equal(classifyPly(short.plies[2],results[2],results[3]).cls,'blunder');
@@ -104,6 +144,15 @@ test('Stockfish ile iki aday aynı derinlikte karşılaştırılır ve kısa mat
     proc.kill();
     globalThis.Worker = prior;
     globalThis.document = doc;
+  }
+});
+
+test('Motorun iki rok önerisi de Türkçe açıklanır', () => {
+  const g = importGame('[SetUp "1"]\n[FEN "4k3/pppppppp/8/8/8/8/PPPPPPPP/R3K2R w KQ - 0 1"]\n\n1. b3','PGN','white').game;
+  for (const [uci, name] of [['e1g1','kısa rok (O-O)'], ['e1c1','uzun rok (O-O-O)']]) {
+    const before = analysis(line(160,uci)), after = analysis(line(0,'b7b6'));
+    const ev = classifyPly(g.plies[0],before,after);
+    assert.ok(explainPly(g,1,before,after,ev).sentences.join(' ').includes(name));
   }
 });
 

@@ -1,9 +1,9 @@
 // Oyun incelemesi: her pozisyonu motorla değerlendirir, hamleleri sınıflandırır ve detaylı istatistikler üretir.
 import type { Color } from 'chessops/types';
 import type { Position } from 'chessops/chess';
+import { attacks } from 'chessops/attacks';
 import { opposite } from 'chessops/util';
 import type { EnginePool, RawLine } from '../engine/engine';
-import { fenKey } from '../engine/engine';
 import type { LoadedGame, Ply } from '../lib/game';
 import { materialOf, pieceCounts, playLine, posFromFen, ROLES, VALUE } from '../lib/chess';
 import { idbGet, idbSet } from '../lib/idb';
@@ -64,16 +64,21 @@ export function terminalAnalysis(pos: Position): PosAnalysis | null {
 
 // Oturum içi bellek önbelleği (aynı açılış / tekrar pozisyonları sıfır sürede döner)
 const memFenCache = new Map<string, PosAnalysis>();
+function remember(key: string, analysis: PosAnalysis) {
+  memFenCache.delete(key);
+  if (memFenCache.size >= 1024) memFenCache.delete(memFenCache.keys().next().value!);
+  memFenCache.set(key, analysis);
+}
 
 export async function reviewGame(
   pool: EnginePool,
   game: LoadedGame,
-  limits: { depth: number; movetime: number },
+  limits: { depth: number; nodes: number },
   onPos: (i: number, pa: PosAnalysis) => void,
   isCancelled: () => boolean,
 ) {
-  await pool.newGame();
   const fens = [game.initialFen, ...game.plies.map((p) => p.fen)];
+  const cacheKey = (i: number) => `fen:v4:${limits.depth}:${limits.nodes}:${game.chess960 ? '960:' : ''}${fens[i]}`;
   const results: (PosAnalysis | undefined)[] = Array(fens.length).fill(undefined);
 
   // 1. Aşama: Önbellek + bitmiş pozisyonlar anında, kalanlar MultiPV=1 ile paralel havuzda
@@ -86,10 +91,10 @@ export async function reviewGame(
       onPos(i, term);
       continue;
     }
-    const ck = `fen:v2:${game.chess960 ? '960:' : ''}${fenKey(fens[i])}`;
+    const ck = cacheKey(i);
     const hit = memFenCache.get(ck) ?? (await idbGet<PosAnalysis>(ck));
-    if (hit && hit.depth >= limits.depth) {
-      memFenCache.set(ck, hit);
+    if (hit) {
+      remember(ck, hit);
       results[i] = hit;
       onPos(i, hit);
     } else {
@@ -106,8 +111,8 @@ export async function reviewGame(
       if (isCancelled() || !raw.length) return;
       const pa: PosAnalysis = { depth: raw[0].depth, lines: raw.map((r) => toWhite(r, pos.turn)) };
       results[i] = pa;
-      const ck = `fen:v2:${game.chess960 ? '960:' : ''}${fenKey(fens[i])}`;
-      memFenCache.set(ck, pa);
+      const ck = cacheKey(i);
+      remember(ck, pa);
       void idbSet(ck, pa);
       onPos(i, pa);
     },
@@ -250,6 +255,21 @@ function leadsToSacrificialMate(ply: Ply, after: PosAnalysis, pairs: Line[][]) {
   return false;
 }
 
+function simpleEscape(ply: Ply) {
+  const pos = posFromFen(ply.fenBefore);
+  const { from, to } = ply.move;
+  const piece = pos.board.get(from);
+  const enemy = opposite(ply.color);
+  if (!piece || VALUE[piece.role] < 3 || pos.isCheck() || ply.san.includes('+')) return false;
+  if (pos.kingAttackers(from, enemy, pos.board.occupied).isEmpty()) return false;
+  const next = posFromFen(ply.fen);
+  const targets = attacks(piece, to, next.board.occupied).intersect(next.board[enemy]);
+  if ([...targets].some(sq => VALUE[next.board.get(sq)!.role] >= 3)) return false;
+  // Birden fazla güvenli kaçış varsa doğru kareyi seçmek kritik olabilir.
+  return ![...pos.dests(from)].some(sq => sq !== to &&
+    pos.kingAttackers(sq, enemy, pos.board.occupied.without(from)).isEmpty());
+}
+
 function distinction(ply: Ply, after: PosAnalysis, pairs: Line[][], start: number, end: number): MoveEval['reason'] {
   if (pairs.length < 3 || start < 44 || end < 44 || Math.abs(start - end) > 7 || ply.san.endsWith('#')) return;
   const chance = (line: Line) => forColor(winPct(line.score), ply.color);
@@ -259,8 +279,9 @@ function distinction(ply: Ply, after: PosAnalysis, pairs: Line[][], start: numbe
   if (isSacrifice(ply, after, best)) return 'sacrifice';
   if (leadsToSacrificialMate(ply, after, pairs)) return 'combination';
   // Basit alışlara ve otomatik geri alışlara özel ödül verme.
-  if (ply.san.includes('x')) return;
-  if (end >= 70 && pairs.every(([a,b]) => chance(a) >= 70 && chance(b) <= 55)) return 'win';
+  if (ply.san.includes('x') || simpleEscape(ply)) return;
+  if (end >= 70 && pairs.every(([a,b]) => chance(a) >= 69 && chance(b) <= 56 &&
+      chance(a) - chance(b) >= 14)) return 'win';
   if (end <= 60 && pairs.every(([a,b]) => chance(a) >= 43 && chance(a) <= 60 &&
       chance(b) <= 32 && (chance(a) >= 46 || chance(b) <= 20))) return 'defense';
 }
@@ -289,6 +310,7 @@ function missedChance(
   // Rakip son hamlesiyle belirgin bir şans verdi ve oynanan hamle bunu geri verdi.
   const prior = previous?.lines[0]?.score;
   if (prior && winBefore >= 45 && winAfter <= 65 &&
+      winAfter <= forColor(winPct(prior), side) + 5 &&
       winBefore - forColor(winPct(prior), side) >= 12) return 'reply';
   // Karşı alışları hesaba katmak için en az iki tam hamlelik devam ara.
   if (winBefore < 65 || winAfter > 60 || line.pv.length < 4) return;
@@ -334,7 +356,7 @@ export function classifyPly(ply: Ply, before: PosAnalysis, after: PosAnalysis, p
     cls = 'book';
   } else if (isBest) {
     cls = reason === 'sacrifice' || reason === 'combination' ? 'brilliant' : reason ? 'great' : 'best';
-  } else if (drop <= 2 && closeAlternative(before.lines[0].score, after.lines[0].score, c)) {
+  } else if (drop <= 2 && winAfter >= 10 && closeAlternative(before.lines[0].score, after.lines[0].score, c)) {
     cls = 'excellent';
   } else if (drop <= 5.5) {
     cls = 'good';
