@@ -398,6 +398,8 @@ button:focus-visible, a:focus-visible, input:focus-visible, [tabindex]:focus-vis
 
 .month-nav { display: flex; align-items: center; gap: 6px; font-weight: 550; }
 .month-nav span { min-width: 110px; text-align: center; }
+.icon-btn.spinning { animation: spin 0.75s linear infinite; }
+@keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
 
 .profile-section { display: flex; flex-direction: column; gap: 10px; }
 .section-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }

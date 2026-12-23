@@ -119,6 +119,7 @@ export function GameListPage({ user, year, month }: { user: string; year?: numbe
   const [analysisOpen, setAnalysisOpen] = useState(false);
   const [heatmapColor, setHeatmapColor] = useState<'all' | 'white' | 'black'>('all');
   const [boardFlipped, setBoardFlipped] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
 
   useEffect(() => {
     if (!heatmapOpen) return;
@@ -292,6 +293,29 @@ export function GameListPage({ user, year, month }: { user: string; year?: numbe
   const classes = [...new Set(games?.map((g) => g.time_class) ?? [])];
   const goMonth = (m: MonthRef) => navigate(`/u/${encodeURIComponent(user)}/${m.year}/${m.month}`);
 
+  const handleRefresh = async () => {
+    if (refreshing) return;
+    setRefreshing(true);
+    setError(undefined);
+    try {
+      const m = await getArchives(user, true);
+      if (m.length) {
+        setMonths(m);
+        const target = m.find((x) => x.year === year && x.month === month) ?? m[0];
+        const [g, s] = await Promise.all([
+          getMonthGames(user, target.year, target.month, true),
+          getPlayerStats(user, true),
+        ]);
+        setGames(g);
+        if (s) setCcStats(s);
+      }
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setRefreshing(false);
+    }
+  };
+
   const ratings = [
     { key: 'rapid', label: 'Rapid', val: ccStats?.chess_rapid?.last?.rating },
     { key: 'blitz', label: 'Blitz', val: ccStats?.chess_blitz?.last?.rating },
@@ -316,6 +340,8 @@ export function GameListPage({ user, year, month }: { user: string; year?: numbe
         selIdx={selIdx}
         goMonth={goMonth}
         setAnalysisOpen={setAnalysisOpen}
+        onRefresh={handleRefresh}
+        refreshing={refreshing}
       />
 
       <div className="segmented profile-nav">

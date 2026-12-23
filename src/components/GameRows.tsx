@@ -119,6 +119,8 @@ export function ProfileHeader({
   selIdx,
   goMonth,
   setAnalysisOpen,
+  onRefresh,
+  refreshing,
 }: {
   user: string;
   profile: CCProfile | null;
@@ -129,6 +131,8 @@ export function ProfileHeader({
   selIdx: number;
   goMonth: (m: MonthRef) => void;
   setAnalysisOpen: (open: boolean) => void;
+  onRefresh: () => void;
+  refreshing: boolean;
 }) {
   return (
     <section className="profile-card">
@@ -200,6 +204,16 @@ export function ProfileHeader({
               ›
             </button>
           </div>
+          <button
+            type="button"
+            className={`icon-btn ${refreshing ? 'spinning' : ''}`}
+            disabled={refreshing}
+            onClick={onRefresh}
+            aria-label="Son maçları yenile"
+            title="Son maçları yenile"
+          >
+            ↻
+          </button>
         </div>
       )}
     </section>

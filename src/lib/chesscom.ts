@@ -46,6 +46,7 @@ export interface CCStats {
 
 const BASE = 'https://api.chess.com/pub';
 const SHORT_TTL = 2 * 60 * 1000;
+const CURRENT_MONTH_TTL = 15 * 1000;
 
 let chain: Promise<unknown> = Promise.resolve();
 function serial<T>(fn: () => Promise<T>): Promise<T> {
@@ -56,12 +57,15 @@ function serial<T>(fn: () => Promise<T>): Promise<T> {
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-async function getJson<T>(url: string): Promise<T> {
+async function getJson<T>(url: string, noStore = false): Promise<T> {
   return serial(async () => {
     for (let attempt = 0; attempt < 3; attempt++) {
       let res: Response;
       try {
-        res = await fetch(url, { headers: { Accept: 'application/json' } });
+        res = await fetch(url, {
+          headers: { Accept: 'application/json' },
+          ...(noStore ? { cache: 'no-store' as RequestCache } : {}),
+        });
       } catch {
         throw new Error('Chess.com’a ulaşılamadı. İnternet bağlantını kontrol et.');
       }
@@ -103,21 +107,21 @@ export async function getPlayerProfile(username: string): Promise<CCProfile | nu
   }
 }
 
-export async function getPlayerStats(username: string): Promise<CCStats | null> {
+export async function getPlayerStats(username: string, fresh = false): Promise<CCStats | null> {
   const u = norm(username);
   try {
-    return await cached(`cc:stats:${u}`, SHORT_TTL * 2, () =>
-      getJson<CCStats>(`${BASE}/player/${encodeURIComponent(u)}/stats`),
+    return await cached(`cc:stats:${u}`, fresh ? 0 : SHORT_TTL * 2, () =>
+      getJson<CCStats>(`${BASE}/player/${encodeURIComponent(u)}/stats`, fresh),
     );
   } catch {
     return null;
   }
 }
 
-export async function getArchives(username: string, fresh=false): Promise<MonthRef[]> {
+export async function getArchives(username: string, fresh = false): Promise<MonthRef[]> {
   const u = norm(username);
-  const data = await cached(`cc:archives:${u}`, fresh ? 0 : SHORT_TTL, () =>
-    getJson<{ archives: string[] }>(`${BASE}/player/${encodeURIComponent(u)}/games/archives`),
+  const data = await cached(`cc:archives:${u}`, fresh ? 0 : CURRENT_MONTH_TTL, () =>
+    getJson<{ archives: string[] }>(`${BASE}/player/${encodeURIComponent(u)}/games/archives`, fresh),
   );
   return data.archives
     .map((url) => {
@@ -135,12 +139,12 @@ function isPastMonth(year: number, month: number) {
   return year < cy || (year === cy && month < cm);
 }
 
-export async function getMonthGames(username: string, year: number, month: number, fresh=false): Promise<CCGame[]> {
+export async function getMonthGames(username: string, year: number, month: number, fresh = false): Promise<CCGame[]> {
   const u = norm(username);
   const mm = String(month).padStart(2, '0');
-  const ttl = isPastMonth(year, month) ? null : fresh ? 0 : SHORT_TTL;
+  const ttl = fresh ? 0 : isPastMonth(year, month) ? null : CURRENT_MONTH_TTL;
   const data = await cached(`cc:games:${u}:${year}-${mm}`, ttl, () =>
-    getJson<{ games: CCGame[] }>(`${BASE}/player/${encodeURIComponent(u)}/games/${year}/${mm}`),
+    getJson<{ games: CCGame[] }>(`${BASE}/player/${encodeURIComponent(u)}/games/${year}/${mm}`, fresh),
   );
   return [...data.games].sort((a, b) => b.end_time - a.end_time);
 }
