@@ -300,12 +300,17 @@ export function GameListPage({ user, year, month }: { user: string; year?: numbe
     try {
       const m = await getArchives(user, true);
       if (m.length) {
-        setMonths(m);
         const target = m.find((x) => x.year === year && x.month === month) ?? m[0];
         const [g, s] = await Promise.all([
           getMonthGames(user, target.year, target.month, true),
           getPlayerStats(user, true),
         ]);
+        const sameMonths =
+          months &&
+          months.length === m.length &&
+          months[0]?.year === m[0]?.year &&
+          months[0]?.month === m[0]?.month;
+        if (!sameMonths) setMonths(m);
         setGames(g);
         if (s) setCcStats(s);
       }
