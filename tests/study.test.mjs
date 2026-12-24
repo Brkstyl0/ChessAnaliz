@@ -22,6 +22,19 @@ const game = study.game;
 const line = (cp, move) => ({ score: { cp }, pv: [move] });
 const analysis = (...lines) => ({ depth: 17, lines });
 
+test('Geciken JSON arşivi PGN ile tamamlanır ve eşleşen maç tekrarlanmaz', async () => {
+  const {mergeArchive} = await server.ssrLoadModule('/src/lib/chesscom.ts');
+  const pgn = '[Event "Live Chess"]\n[White "A"]\n[Black "B"]\n[Result "1-0"]\n[TimeControl "180+2"]\n[EndDate "2026.12.24"]\n[EndTime "16:27:21"]\n[Link "https://www.chess.com/game/live/abc-123"]\n\n1. e4 e5 1-0';
+  const rows = mergeArchive([],pgn+'\n\n'+pgn);
+  assert.equal(rows.length,1);
+  assert.equal(rows[0].time_class,'blitz');
+  assert.equal(rows[0].end_time,Date.UTC(2026,11,24,16,27,21)/1000);
+  assert.deepEqual(mergeArchive([], '', rows),rows);
+  const json = [{uuid:'abc-123',url:'https://www.chess.com/game/live/42'}];
+  assert.deepEqual(mergeArchive(json,pgn,rows),json);
+  assert.deepEqual(mergeArchive([],pgn.replace('1-0','*')),[]);
+});
+
 test('Kaydırma yalnızca belirgin yatay hareketle hamle değiştirir', async () => {
   const { swipeStep } = await server.ssrLoadModule('/src/lib/swipe.ts');
   assert.deepEqual([[-70,8],[60,5],[12,0],[56,45],[0,80]].map(args=>swipeStep(...args)), [1,-1,0,0,0]);

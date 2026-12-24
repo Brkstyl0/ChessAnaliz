@@ -72,7 +72,7 @@ export function AnalysisPage({
     (async () => {
       let s: Study | undefined;
       if (user && year && month) {
-        const g = (await getMonthGames(user, year, month)).find((x) => gameId(x) === id);
+        const g = (await getMonthGames(user, year, month)).find((x) => gameId(x) === id || x.uuid === id);
         if (!g || !isSupported(g)) throw new Error('Oyun bulunamadı veya desteklenmiyor.');
         s = {
           game: fromChessCom(g, id),

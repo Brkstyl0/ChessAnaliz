@@ -190,6 +190,39 @@ export function GameListPage({ user, year, month }: { user: string; year?: numbe
     };
   }, [user, selected, months, selIdx]);
 
+  useEffect(() => {
+    if (!selected || selIdx !== 0 || refreshing) return;
+    let alive = true;
+    let loading = false;
+    const sync = async () => {
+      if (loading || document.hidden || !navigator.onLine) return;
+      loading = true;
+      try {
+        const latest = await getArchives(user);
+        if (!alive || !latest.length) return;
+        if (latest[0].year !== selected.year || latest[0].month !== selected.month) {
+          setMonths(latest);
+          return;
+        }
+        const rows = await getMonthGames(user, selected.year, selected.month);
+        if (alive) setGames(rows);
+      } catch {
+        // Arka plandaki bağlantı hatasında mevcut listeyi koru.
+      } finally {
+        loading = false;
+      }
+    };
+    const timer = window.setInterval(sync, 60000);
+    document.addEventListener('visibilitychange', sync);
+    window.addEventListener('online', sync);
+    return () => {
+      alive = false;
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', sync);
+      window.removeEventListener('online', sync);
+    };
+  }, [user, selected, selIdx, refreshing]);
+
   const recentPool = useMemo(() => {
     if (!games) return [];
     return [...games, ...prevGames];

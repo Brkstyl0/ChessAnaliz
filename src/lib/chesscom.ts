@@ -10,13 +10,15 @@ export interface CCPlayer {
 }
 
 export interface CCGame {
+  uuid?: string;
+  supplemental?: boolean;
   url: string;
   pgn?: string;
   time_control: string;
   time_class: string;
   rules: string;
   end_time: number;
-  rated: boolean;
+  rated?: boolean;
   accuracies?: { white: number; black: number };
   initial_setup?: string;
   fen: string;
@@ -121,7 +123,7 @@ export async function getPlayerStats(username: string, fresh = false): Promise<C
 export async function getArchives(username: string, fresh = false): Promise<MonthRef[]> {
   const u = norm(username);
   const data = await cached(`cc:archives:${u}`, fresh ? 0 : CURRENT_MONTH_TTL, () =>
-    getJson<{ archives: string[] }>(`${BASE}/player/${encodeURIComponent(u)}/games/archives`, fresh),
+    getJson<{ archives: string[] }>(`${BASE}/player/${encodeURIComponent(u)}/games/archives`, true),
   );
   return data.archives
     .map((url) => {
@@ -143,10 +145,54 @@ export async function getMonthGames(username: string, year: number, month: numbe
   const u = norm(username);
   const mm = String(month).padStart(2, '0');
   const ttl = fresh ? 0 : isPastMonth(year, month) ? null : CURRENT_MONTH_TTL;
-  const data = await cached(`cc:games:${u}:${year}-${mm}`, ttl, () =>
-    getJson<{ games: CCGame[] }>(`${BASE}/player/${encodeURIComponent(u)}/games/${year}/${mm}`, fresh),
-  );
+  const url = `${BASE}/player/${encodeURIComponent(u)}/games/${year}/${mm}`;
+  const key = `cc:games:${u}:${year}-${mm}`;
+  const data = await cached(key, ttl, async () => {
+    const current = !isPastMonth(year, month);
+    const archive = await getJson<{ games: CCGame[] }>(url, current || fresh);
+    if (!current && !fresh) return archive;
+    // Chess.com'un JSON ve PGN arşivleri farklı zamanlarda güncellenebiliyor.
+    const previous = await idbGet<Cached<{games: CCGame[]}>>(key);
+    const pgn = await serial(async () => {
+      const res = await fetch(url + '/pgn', { cache: 'no-store', signal: AbortSignal.timeout(6000) });
+      return res.ok ? res.text() : '';
+    }).catch(() => '');
+    return { games: mergeArchive(archive.games, pgn, previous?.data.games) };
+  });
   return [...data.games].sort((a, b) => b.end_time - a.end_time);
+}
+
+export function mergeArchive(games: CCGame[], pgn: string, previous: CCGame[] = []) {
+  const result = [...games];
+  const seen = new Set(games.flatMap(g => [g.uuid, gameId(g)]));
+  for (const g of previous) {
+    if (g.supplemental && g.uuid && !seen.has(g.uuid)) {
+      result.push(g);
+      seen.add(g.uuid);
+    }
+  }
+  for (const raw of pgn.split(/(?=^\[Event ")/m)) {
+    const h = Object.fromEntries([...raw.matchAll(/^\[(\w+) "([^"]*)"\]/gm)].map(m => [m[1],m[2]]));
+    const uuid = h.Link?.match(/^https:\/\/www\.chess\.com\/game\/(?:live|daily)\/([\da-f-]+)$/i)?.[1];
+    if (!uuid || seen.has(uuid) || !h.White || !h.Black || !['1-0','0-1','1/2-1/2'].includes(h.Result)) continue;
+    const end = Date.parse((h.EndDate || h.UTCDate || '').replaceAll('.', '-') + 'T' + h.EndTime + 'Z');
+    if (!Number.isFinite(end) || !/\n\s*\d+\./.test(raw)) continue;
+    const player = (side: string, win: string) => ({
+      username: h[side], rating: Number(h[side+'Elo']) || undefined,
+      result: h.Result === win ? 'win' : h.Result === '1/2-1/2' ? 'agreed' : 'loss',
+    });
+    const [base, inc] = (h.TimeControl || '').split('+').map(Number);
+    const seconds = base + 40 * (inc || 0);
+    result.push({
+      uuid, supplemental: true, url: h.Link, pgn: raw.trim(), end_time: end / 1000,
+      white: player('White','1-0'), black: player('Black','0-1'),
+      fen: h.CurrentPosition || '', time_control: h.TimeControl || '',
+      rules: h.Variant?.toLowerCase() || 'chess',
+      time_class: h.Link.includes('/daily/') ? 'daily' : seconds < 180 ? 'bullet' : seconds < 600 ? 'blitz' : 'rapid',
+    });
+    seen.add(uuid);
+  }
+  return result;
 }
 
 export const gameId = (g: CCGame) => g.url.split('/').pop() ?? g.url;
