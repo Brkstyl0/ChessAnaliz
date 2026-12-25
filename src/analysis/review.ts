@@ -134,9 +134,7 @@ export async function reviewGame(
       return;
     }
     // Ödül koşullarını zaten karşılamayan konumlarda ikinci arama gereksiz.
-    if (ply.book || chance < 44 || chance - loss < 44 || Math.abs(loss) > 7) return;
-    if (ply.san.includes('x') && !first.score.mate && !after.lines[0].score.mate &&
-        after.lines[0].pv[0]?.slice(2, 4) !== ply.lastMove[1]) return;
+    if (ply.book || chance < 38 || chance - loss < 38 || Math.abs(loss) > 7) return;
     candidates.push(i);
   });
 
@@ -157,8 +155,10 @@ export async function reviewGame(
     if (isCancelled() || raw.length !== 2) return;
     collect(raw);
     const depth = raw[0].depth;
-    const pairs = [samples.get(depth - 2), samples.get(depth - 1), samples.get(depth)];
-    if (depth < 12 || !pairs.every((p): p is Line[] => !!p)) return;
+    if (depth < 10) return;
+    const sorted = [...samples.entries()].sort((a, b) => a[0] - b[0]).map(([, v]) => v);
+    const pairs = sorted.slice(-3);
+    if (pairs.length < 2) return;
     onPos(i, { ...before, check: { uci: ply.uci, pairs } });
   }, isCancelled);
 }
@@ -219,28 +219,51 @@ export interface MoveEval {
   missed?: 'mate' | 'reply' | 'material';
 }
 
-// Alışın ardından hemen geri kazanılan materyal fedaya sayılmaz.
-function isSacrifice(ply: Ply, after: PosAnalysis, best: Line): boolean {
-  const pos = posFromFen(ply.fenBefore);
-  const piece = pos.board.get(ply.move.from);
-  const reply = after.lines[0].pv;
-  if (!piece || VALUE[piece.role] < 3 || reply[0]?.slice(2, 4) !== ply.lastMove[1] ||
-      best.pv[1] !== reply[0] || !reply[1] || best.pv[2] !== reply[1]) return false;
-  const steps = playLine(ply.fen, reply, 2);
-  if (steps.length !== 2) return false;
-  const balance = (p: Position) => materialOf(pieceCounts(p, ply.color)) -
-    materialOf(pieceCounts(p, opposite(ply.color)));
-  return balance(pos) - balance(posFromFen(steps[1].fen)) >= 2;
+// Alışın ardından hemen geri kazanılan materyal fedaya sayılmaz; kabul edilen ve reddedilen fedaları tanır.
+function isSacrifice(ply: Ply, after: PosAnalysis): boolean {
+  const beforePos = posFromFen(ply.fenBefore);
+  const afterPos = posFromFen(ply.fen);
+  const balance = (p: Position) =>
+    materialOf(pieceCounts(p, ply.color)) - materialOf(pieceCounts(p, opposite(ply.color)));
+  const beforeBal = balance(beforePos);
+
+  // 1) Rakibin en iyi devamında materyal kaybı (kabul edilen feda)
+  const reply = after.lines[0]?.pv ?? [];
+  if (reply.length >= 2) {
+    const steps = playLine(ply.fen, reply, 2);
+    if (steps.length === 2 && beforeBal - balance(posFromFen(steps[1].fen)) >= 2) return true;
+  }
+
+  // 2) Tahtada rakibin yasal olarak alabildiği ve geri alışla bile en az 2 puan bırakan feda (reddedilen/sessiz feda)
+  for (const [from, dests] of afterPos.allDests()) {
+    for (const to of dests) {
+      const victim = afterPos.board.get(to);
+      if (!victim || victim.color !== ply.color || VALUE[victim.role] < 3) continue;
+      const p1 = afterPos.clone();
+      p1.play({ from, to });
+      let bestAfterRecapture = balance(p1);
+      for (const [rFrom, rDests] of p1.allDests()) {
+        if (!rDests.has(to)) continue;
+        const p2 = p1.clone();
+        p2.play({ from: rFrom, to });
+        const b2 = balance(p2);
+        if (b2 > bestAfterRecapture) bestAfterRecapture = b2;
+      }
+      if (beforeBal - bestAfterRecapture >= 2) return true;
+    }
+  }
+  return false;
 }
 
 // İki arama da aynı mat dizisini bulmalı. Aradaki fedayı tahtada oynatarak doğrula.
 function leadsToSacrificialMate(ply: Ply, after: PosAnalysis, pairs: Line[][]) {
   const sign = ply.color === 'white' ? 1 : -1;
-  const mate = (pairs[2][0].score.mate ?? 0) * sign;
+  const lastPair = pairs[pairs.length - 1];
+  const mate = (lastPair[0].score.mate ?? 0) * sign;
   if (mate < 3 || mate > 10 || !pairs.every(([a]) => a.score.mate === sign * mate) ||
       after.lines[0].score.mate !== sign * (mate - 1)) return false;
   const length = 2 * mate - 1;
-  const pv = pairs[2][0].pv.slice(0, length);
+  const pv = lastPair[0].pv.slice(0, length);
   if (pv.length !== length || !pv.slice(1).every((m,i) => m === after.lines[0].pv[i])) return false;
   const steps = playLine(ply.fenBefore, pv);
   if (steps.length !== length || !steps[length - 1].san.endsWith('#')) return false;
@@ -271,19 +294,22 @@ function simpleEscape(ply: Ply) {
 }
 
 function distinction(ply: Ply, after: PosAnalysis, pairs: Line[][], start: number, end: number): MoveEval['reason'] {
-  if (pairs.length < 3 || start < 44 || end < 44 || Math.abs(start - end) > 7 || ply.san.endsWith('#')) return;
+  if (pairs.length < 2 || start < 38 || end < 38 || Math.abs(start - end) > 8 || ply.san.endsWith('#')) return;
   const chance = (line: Line) => forColor(winPct(line.score), ply.color);
-  if (!pairs.every(([a,b]) => a.pv[0] === ply.uci && b.pv[0] !== ply.uci &&
-      Math.abs(chance(a) - end) <= 7 && chance(a) - chance(b) >= 12 && chance(b) < 65)) return;
-  const best = pairs[pairs.length - 1][0];
-  if (isSacrifice(ply, after, best)) return 'sacrifice';
-  if (leadsToSacrificialMate(ply, after, pairs)) return 'combination';
-  // Basit alışlara ve otomatik geri alışlara özel ödül verme.
-  if (ply.san.includes('x') || simpleEscape(ply)) return;
-  if (end >= 70 && pairs.every(([a,b]) => chance(a) >= 69 && chance(b) <= 56 &&
-      chance(a) - chance(b) >= 14)) return 'win';
-  if (end <= 60 && pairs.every(([a,b]) => chance(a) >= 43 && chance(a) <= 60 &&
-      chance(b) <= 32 && (chance(a) >= 46 || chance(b) <= 20))) return 'defense';
+  if (!pairs.every(([a, b]) => a.pv[0] === ply.uci && b.pv[0] !== ply.uci && Math.abs(chance(a) - end) <= 8)) return;
+
+  // Feda (Brilliant): zaten tamamen kazanılmış (+8 vb.) olmayan konumda gerçek feda + belirgin fark
+  const sacGapOk = pairs.every(([a, b]) => chance(b) < 88 && (chance(a) - chance(b) >= 5 || a.score.mate !== undefined));
+  if (sacGapOk && isSacrifice(ply, after)) return 'sacrifice';
+  if (sacGapOk && leadsToSacrificialMate(ply, after, pairs)) return 'combination';
+
+  // Çok iyi (Great): tek güçlü hamle, ikinci seçenek belirgin biçimde daha zayıf
+  if (!pairs.every(([a, b]) => chance(a) - chance(b) >= 10 && chance(b) < 72)) return;
+  if (simpleEscape(ply)) return;
+  // Basit alışlara yalnızca ikinci seçenekle çok büyük fark varsa ödül ver
+  if (ply.san.includes('x') && !pairs.every(([a, b]) => chance(a) - chance(b) >= 15)) return;
+  if (end >= 66 && pairs.every(([a, b]) => chance(a) >= 65 && chance(b) <= 60 && chance(a) - chance(b) >= 12)) return 'win';
+  if (end <= 62 && pairs.every(([a, b]) => chance(a) >= 40 && chance(a) <= 62 && chance(b) <= 36 && (chance(a) >= 44 || chance(b) <= 22))) return 'defense';
 }
 
 // Kesin kazanılan veya kaybedilen konumlarda yüzdeler puan kaybını gizleyebilir.
@@ -329,14 +355,14 @@ export function classifyPly(ply: Ply, before: PosAnalysis, after: PosAnalysis, p
   let winAfter = forColor(winPct(after.lines[0]?.score), c);
   const isBest = before.lines[0]?.pv[0] === ply.uci;
   const pairs = before.check?.uci === ply.uci ? before.check.pairs : [];
-  if (!isBest && pairs.length === 3) {
+  if (!isBest && pairs.length >= 2) {
     // Tek bir oynak derinlik yerine ortanca kaybın iki skorunu birlikte kullan.
     const comparisons = pairs.map(([a,b]) => {
       const top = forColor(winPct(a.score), c);
       const played = a.pv[0] === ply.uci ? top : forColor(winPct(b.score), c);
       return { top, played, loss: top - played };
     }).sort((a,b) => a.loss - b.loss);
-    const median = comparisons[1];
+    const median = comparisons[Math.floor(comparisons.length / 2)];
     if (median.loss < winBefore - winAfter) {
       winBefore = median.top;
       winAfter = median.played;
@@ -362,7 +388,7 @@ export function classifyPly(ply: Ply, before: PosAnalysis, after: PosAnalysis, p
     cls = 'good';
   } else if (drop <= 10) {
     cls = 'inaccuracy';
-  } else if (drop <= 20 || pairs.length < 3 || !pairs.every(([a,b]) =>
+  } else if (drop <= 20 || pairs.length < 2 || !pairs.every(([a,b]) =>
       a.pv[0] === before.lines[0].pv[0] && b.pv[0] === ply.uci &&
       forColor(winPct(a.score), c) - forColor(winPct(b.score), c) > 20)) {
     cls = 'mistake';

@@ -50,7 +50,6 @@ import {
 import { buildReport, studyKey, titleOf, type Study } from '../analysis/study';
 import { useReview } from '../analysis/useReview';
 import { saveStudy } from '../lib/archive';
-import { StudyTools } from '../components/StudyTools';
 
 export function AnalysisPage({
   user,
@@ -743,15 +742,10 @@ function AnalysisView({ study, start }: { study: Study; start: number }) {
                 </div>
               ) : null}
 
-              {!exploring && !preview && (
-                <>
-                  {report?.moments.some((m) => m.index === cur && m.puzzle) && (
-                    <a className="library-link" href={'#/train/' + report.key + '/' + cur}>
-                      Tekrar dene
-                    </a>
-                  )}
-                  <StudyTools key={cur} study={study} index={cur} orientation={orientation} ev={activeEv} />
-                </>
+              {!exploring && !preview && report?.moments.some((m) => m.index === cur && m.puzzle) && (
+                <a className="library-link" href={'#/train/' + report.key + '/' + cur}>
+                  Tekrar dene
+                </a>
               )}
             </div>
             {!!N && (
@@ -805,7 +799,7 @@ function ExplainCard({
   return (
     <div className="card explain" style={{ '--cls-color': info.color } as React.CSSProperties}>
       <div className="card-head">
-        <MoveBadge cls={ev.cls} size={24}/>
+        <MoveBadge cls={ev.cls} size={20}/>
         <strong>{explanation.headline}</strong>
         {showDelta && (
           <span className={`win-delta-pill ${diff < -5 ? 'bad' : diff > 2 ? 'good' : 'flat'}`}>{deltaLabel}</span>
