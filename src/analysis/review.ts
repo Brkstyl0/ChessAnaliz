@@ -221,31 +221,31 @@ export interface MoveEval {
 
 // Alışın ardından hemen geri kazanılan materyal fedaya sayılmaz; kabul edilen ve reddedilen fedaları tanır.
 function isSacrifice(ply: Ply, after: PosAnalysis): boolean {
+  const reply = after.lines[0]?.pv ?? [];
+  if (reply.length < 2) return false;
   const beforePos = posFromFen(ply.fenBefore);
   const afterPos = posFromFen(ply.fen);
   const balance = (p: Position) =>
     materialOf(pieceCounts(p, ply.color)) - materialOf(pieceCounts(p, opposite(ply.color)));
   const beforeBal = balance(beforePos);
 
-  // 1) Rakibin en iyi devamında materyal kaybı (kabul edilen feda)
-  const reply = after.lines[0]?.pv ?? [];
-  if (reply.length >= 2) {
-    const steps = playLine(ply.fen, reply, 2);
-    if (steps.length === 2 && beforeBal - balance(posFromFen(steps[1].fen)) >= 2) return true;
-  }
+  // 1) Rakibin en iyi devamında materyal kaybı (kabul edilen doğrudan veya dolaylı feda)
+  const steps = playLine(ply.fen, reply, 2);
+  if (steps.length === 2 && beforeBal - balance(posFromFen(steps[1].fen)) >= 2) return true;
 
-  // 2) Tahtada rakibin yasal olarak alabildiği ve geri alışla bile en az 2 puan bırakan feda (reddedilen/sessiz feda)
-  for (const [from, dests] of afterPos.allDests()) {
-    for (const to of dests) {
-      const victim = afterPos.board.get(to);
-      if (!victim || victim.color !== ply.color || VALUE[victim.role] < 3) continue;
+  // 2) Oynanan taşın kendisi rakip tarafından yasal olarak alınabiliyor ve geri alışla bile >=2 puan bırakıyorsa (reddedilen feda)
+  const movedSq = ply.move.to;
+  const movedPiece = afterPos.board.get(movedSq);
+  if (movedPiece && movedPiece.color === ply.color && VALUE[movedPiece.role] >= 3) {
+    for (const [from, dests] of afterPos.allDests()) {
+      if (!dests.has(movedSq)) continue;
       const p1 = afterPos.clone();
-      p1.play({ from, to });
+      p1.play({ from, to: movedSq });
       let bestAfterRecapture = balance(p1);
       for (const [rFrom, rDests] of p1.allDests()) {
-        if (!rDests.has(to)) continue;
+        if (!rDests.has(movedSq)) continue;
         const p2 = p1.clone();
-        p2.play({ from: rFrom, to });
+        p2.play({ from: rFrom, to: movedSq });
         const b2 = balance(p2);
         if (b2 > bestAfterRecapture) bestAfterRecapture = b2;
       }
@@ -305,9 +305,7 @@ function distinction(ply: Ply, after: PosAnalysis, pairs: Line[][], start: numbe
 
   // Çok iyi (Great): tek güçlü hamle, ikinci seçenek belirgin biçimde daha zayıf
   if (!pairs.every(([a, b]) => chance(a) - chance(b) >= 10 && chance(b) < 72)) return;
-  if (simpleEscape(ply)) return;
-  // Basit alışlara yalnızca ikinci seçenekle çok büyük fark varsa ödül ver
-  if (ply.san.includes('x') && !pairs.every(([a, b]) => chance(a) - chance(b) >= 15)) return;
+  if (ply.san.includes('x') || simpleEscape(ply)) return;
   if (end >= 66 && pairs.every(([a, b]) => chance(a) >= 65 && chance(b) <= 60 && chance(a) - chance(b) >= 12)) return 'win';
   if (end <= 62 && pairs.every(([a, b]) => chance(a) >= 40 && chance(a) <= 62 && chance(b) <= 36 && (chance(a) >= 44 || chance(b) <= 22))) return 'defense';
 }
