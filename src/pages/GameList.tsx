@@ -390,7 +390,7 @@ export function GameListPage({ user, year, month }: { user: string; year?: numbe
           </button>
         ))}
       </div>
-      {tab === 'Gelişimim' && games && selected && <PerformanceChart games={games} user={user} month={selected}/>}
+      {tab === 'Gelişimim' && games && selected && months && <PerformanceChart key={user} months={months} games={games} user={user} month={selected}/>}
       {tab === 'Gelişimim' && mine.length > 0 && <Growth reports={mine} tries={tries} />}
       {tab === 'Açılışlarım' && (
         <div className="shelf">

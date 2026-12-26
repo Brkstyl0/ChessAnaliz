@@ -73,7 +73,7 @@ function remember(key: string, analysis: PosAnalysis) {
 export async function reviewGame(
   pool: EnginePool,
   game: LoadedGame,
-  limits: { depth: number; nodes: number },
+  limits: { depth: number; nodes: number; preview?: boolean },
   onPos: (i: number, pa: PosAnalysis) => void,
   isCancelled: () => boolean,
 ) {
@@ -84,6 +84,8 @@ export async function reviewGame(
   // 1. Aşama: Önbellek + bitmiş pozisyonlar anında, kalanlar MultiPV=1 ile paralel havuzda
   const todo: number[] = [];
   for (let i = 0; i < fens.length; i++) {
+    if (isCancelled()) return;
+    if (limits.preview && game.plies[i]?.book && (!i || game.plies[i-1].book)) continue;
     const pos = posFromFen(fens[i]);
     const term = terminalAnalysis(pos);
     if (term) {
@@ -92,7 +94,7 @@ export async function reviewGame(
       continue;
     }
     const ck = cacheKey(i);
-    const hit = memFenCache.get(ck) ?? (await idbGet<PosAnalysis>(ck));
+    const hit = memFenCache.get(ck) ?? (limits.preview ? undefined : await idbGet<PosAnalysis>(ck));
     if (hit) {
       remember(ck, hit);
       results[i] = hit;
@@ -113,13 +115,13 @@ export async function reviewGame(
       results[i] = pa;
       const ck = cacheKey(i);
       remember(ck, pa);
-      void idbSet(ck, pa);
+      if (!limits.preview) void idbSet(ck, pa);
       onPos(i, pa);
     },
     isCancelled,
   );
 
-  if (isCancelled()) return;
+  if (isCancelled() || limits.preview) return;
 
   // Aynı kökten tekrar ara. Kayıplarda oynanan hamle ilk ikiye girmese de karşılaştır.
   const candidates: number[] = [];

@@ -22,12 +22,18 @@ const game = study.game;
 const line = (cp, move) => ({ score: { cp }, pv: [move] });
 const analysis = (...lines) => ({ depth: 17, lines });
 
-test('Performans grafiği sadece seçilen türdeki en yeni 10 oyunu kronolojik sıralar', async () => {
-  const {recentGames} = await server.ssrLoadModule('/src/analysis/performance.ts');
-  const games = Array.from({length:13},(_,i)=>({end_time:13-i, time_class:i?'blitz':'rapid',rules:'chess',pgn:'1. e4'}));
-  assert.deepEqual(recentGames(games,'blitz').map(g=>g.end_time),[3,4,5,6,7,8,9,10,11,12]);
-  assert.equal(recentGames(games,'rapid').length,1);
-  assert.equal(recentGames(games,'bullet').length,0);
+test('Son 30 gün ay sınırını aşar ve 10 maçla sınırlanmaz', async () => {
+  const {recentGames,period,trend,trendChange} = await server.ssrLoadModule('/src/analysis/performance.ts');
+  assert.equal(trendChange([100]),null);
+  assert.deepEqual(trendChange([500,400,700]),{size:1,delta:200});
+  assert.deepEqual(trendChange([900,100,100,100,100,200,200,200,200,200]),{size:5,delta:-60});
+  const now = Date.UTC(2026,11,10)/1000;
+  const games = Array.from({length:32},(_,i)=>({url:'g/'+i,end_time:now-i*86400,time_class:i?'blitz':'rapid'}));
+  assert.equal(recentGames([...games,games[2]],'all',now).length,30);
+  assert.equal(recentGames(games,'blitz',now).length,29);
+  assert.equal(recentGames(games,'rapid',now).length,1);
+  assert.equal(recentGames(games,'all',now)[0].end_time,now-period+86400);
+  assert.deepEqual(trend([100,200,300,400,500,600,100]),[100,150,200,250,300,400,380]);
 });
 
 test('Performans yalnızca oyuncunun motor kararlarını kullanır, kısa oyuna puan vermez', async () => {
