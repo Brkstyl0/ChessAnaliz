@@ -22,6 +22,30 @@ const game = study.game;
 const line = (cp, move) => ({ score: { cp }, pv: [move] });
 const analysis = (...lines) => ({ depth: 17, lines });
 
+test('Performans grafiği sadece seçilen türdeki en yeni 10 oyunu kronolojik sıralar', async () => {
+  const {recentGames} = await server.ssrLoadModule('/src/analysis/performance.ts');
+  const games = Array.from({length:13},(_,i)=>({end_time:13-i, time_class:i?'blitz':'rapid',rules:'chess',pgn:'1. e4'}));
+  assert.deepEqual(recentGames(games,'blitz').map(g=>g.end_time),[3,4,5,6,7,8,9,10,11,12]);
+  assert.equal(recentGames(games,'rapid').length,1);
+  assert.equal(recentGames(games,'bullet').length,0);
+});
+
+test('Performans yalnızca oyuncunun motor kararlarını kullanır, kısa oyuna puan vermez', async () => {
+  const {performance} = await server.ssrLoadModule('/src/analysis/performance.ts');
+  const g = importGame('1. e4 e5 2. Nf3 Nc6 3. Bc4 Bc5 4. d3 d6 5. Nc3 Nf6 6. a3 a6','PGN','white').game;
+  const positions = [...g.plies.map(p=>analysis(line(0,p.uci))),analysis(line(0,'a3a4'))];
+  const value = performance(g,'white',positions);
+  assert.equal(value.count,6);
+  assert.ok(value.elo>0);
+  g.white.rating=200; g.black.rating=2800; g.white.accuracy=2;
+  assert.deepEqual(performance(g,'white',positions),value);
+  positions[0]=analysis(line(150,'d2d4'));
+  assert.ok(performance(g,'white',positions).elo < value.elo);
+  g.plies[0].book='B00';
+  assert.equal(performance(g,'white',positions).elo,null);
+  assert.equal(performance(g,'black',positions).count,6);
+});
+
 test('Geciken JSON arşivi PGN ile tamamlanır ve eşleşen maç tekrarlanmaz', async () => {
   const {mergeArchive} = await server.ssrLoadModule('/src/lib/chesscom.ts');
   const pgn = '[Event "Live Chess"]\n[White "A"]\n[Black "B"]\n[Result "1-0"]\n[TimeControl "180+2"]\n[EndDate "2026.12.24"]\n[EndTime "16:27:21"]\n[Link "https://www.chess.com/game/live/abc-123"]\n\n1. e4 e5 1-0';

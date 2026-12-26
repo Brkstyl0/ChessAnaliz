@@ -20,6 +20,7 @@ import { navigate } from '../App';
 import { analyzeProfileGames } from '../analysis/profile';
 import { ProfileAnalysisModal } from '../components/ProfileAnalysisModal';
 import { Growth } from './Library';
+import { PerformanceChart } from '../components/PerformanceChart';
 import { useArchive } from '../lib/archive';
 
 import {
@@ -389,7 +390,8 @@ export function GameListPage({ user, year, month }: { user: string; year?: numbe
           </button>
         ))}
       </div>
-      {tab === 'Gelişimim' && <Growth reports={mine} tries={tries} />}
+      {tab === 'Gelişimim' && games && selected && <PerformanceChart games={games} user={user} month={selected}/>}
+      {tab === 'Gelişimim' && mine.length > 0 && <Growth reports={mine} tries={tries} />}
       {tab === 'Açılışlarım' && (
         <div className="shelf">
           {bookmarks

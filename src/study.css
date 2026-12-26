@@ -230,6 +230,28 @@ summary {
 .profile-nav {
   width: min(100%, 440px);
 }
+.performance { --space: clamp(12px, 3vw, 24px); }
+.perf-head, .perf-detail { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px; }
+.perf-head h2 { margin:0; font-size:20px; }
+.perf-head .segmented { flex-wrap:wrap; max-width:100%; }
+.perf-head .segmented button { flex:1 0 auto; white-space:nowrap; padding:8px 12px; }
+@media (max-width: 480px) {
+  .perf-head .segmented { width:100%; }
+  .perf-head .segmented button { padding:9px 6px; }
+}
+.perf-bars {
+  display:flex; height:174px; margin:12px auto; max-width:800px; justify-content:center;
+  background:repeating-linear-gradient(to top,transparent 0 39px,var(--line) 39px 40px) center bottom 24px / 100% 120px no-repeat;
+}
+.perf-bars button { flex:1; max-width:80px; min-width:0; padding:0; display:flex; flex-direction:column; align-items:center; justify-content:end; gap:4px; font-size:clamp(10px,2.7vw,13px); font-variant-numeric:tabular-nums; }
+.perf-bars span { width:58%; max-width:34px; border-radius:5px 5px 0 0; background:var(--accent); opacity:.52; }
+.perf-bars button:is(:hover,[aria-pressed=true]) span { opacity:1; }
+.perf-bars button[aria-pressed=true] b, .perf-detail a { color:var(--accent); }
+.perf-detail { font-size:14px; font-weight:600; }
+.perf-bars button small { font-size:11px; }
+.perf-bars button { background:transparent; border:0; }
+.perf-bars b { white-space:nowrap; }
+.performance .link { padding-left:0; }
 .single .profile-aside {
   width: min(100%, 540px);
   margin: auto;
